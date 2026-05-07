@@ -1,0 +1,3760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diagrammatic — drawing as hypothesis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400;1,500&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f4ecd6;
+    --paper-deep: #ebe2c5;
+    --ink: #15140f;
+    --ink-soft: #555049;
+    --graphite: #6e6862;
+    --graphite-light: #a09a92;
+    --sepia: #6a3a1a;
+    --pencil-red: #8a3020;
+    --panel-bg: #e8dfc1;
+    --panel-border: #c4ba9c;
+    --selected: #d97a3a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    font-family: 'EB Garamond', Georgia, serif;
+    background: var(--paper);
+    color: var(--ink);
+    user-select: none;
+  }
+
+  body { display: flex; }
+
+  /* ===== Panel ===== */
+  #panel {
+    width: 300px;
+    height: 100vh;
+    background: var(--panel-bg);
+    border-right: 1px solid var(--panel-border);
+    overflow-y: auto;
+    padding: 22px 20px 40px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-soft);
+    flex-shrink: 0;
+  }
+  #panel::-webkit-scrollbar { width: 6px; }
+  #panel::-webkit-scrollbar-thumb { background: var(--panel-border); }
+
+  .panel-title {
+    font-family: 'EB Garamond', serif;
+    font-size: 24px;
+    font-style: italic;
+    color: var(--ink);
+    letter-spacing: 0;
+  }
+  .panel-subtitle {
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--graphite);
+    margin-top: 2px;
+    margin-bottom: 22px;
+  }
+
+  .section { margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--panel-border); }
+  .section:last-child { border-bottom: none; }
+
+  .section-title {
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--graphite);
+    margin-bottom: 10px;
+    font-weight: 500;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .section-title small {
+    text-transform: none;
+    letter-spacing: 0.05em;
+    font-size: 9px;
+    color: var(--graphite-light);
+    font-style: italic;
+    font-family: 'EB Garamond', serif;
+  }
+
+  /* ===== Layer rows ===== */
+  .layer-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    margin-bottom: 1px;
+    cursor: pointer;
+    border-radius: 1px;
+    transition: background 0.12s;
+  }
+  .layer-row:hover { background: rgba(0,0,0,0.04); }
+  .layer-row.active {
+    background: var(--paper);
+    border-left: 2px solid var(--ink);
+    padding-left: 10px;
+  }
+  .layer-vis {
+    width: 14px; height: 14px;
+    border: 1px solid var(--graphite);
+    background: var(--paper);
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .layer-vis.visible::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+  .layer-name { flex: 1; font-size: 11px; color: var(--ink); }
+  .layer-row.active .layer-name { font-weight: 500; }
+  .layer-count { font-size: 9px; color: var(--graphite-light); font-style: italic; font-family: 'EB Garamond', serif; }
+
+  /* ===== Tool grid ===== */
+  .tool-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .tool-grid.three { grid-template-columns: 1fr 1fr 1fr; }
+  .tool-grid.four { grid-template-columns: 1fr 1fr 1fr 1fr; }
+  .tool-grid.five { grid-template-columns: 1fr 1fr 1fr 1fr 1fr; }
+  .tool-grid.six { grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr; }
+
+  .tool {
+    padding: 8px 4px;
+    background: var(--paper);
+    border: 1px solid var(--panel-border);
+    cursor: pointer;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    text-align: center;
+    transition: all 0.12s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-height: 50px;
+    justify-content: center;
+  }
+  .tool:hover { border-color: var(--ink); color: var(--ink); }
+  .tool.active {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+  }
+  .tool svg { width: 100%; height: 22px; }
+  .tool.active svg path,
+  .tool.active svg line,
+  .tool.active svg circle,
+  .tool.active svg rect { stroke: var(--paper); }
+  .tool.active svg [fill]:not([fill="none"]) { fill: var(--paper); }
+
+  /* ===== Texture grid (smaller, image previews) ===== */
+  .texture-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  .texture-tool {
+    aspect-ratio: 1;
+    background: var(--paper);
+    border: 1px solid var(--panel-border);
+    cursor: pointer;
+    overflow: hidden;
+    position: relative;
+    transition: all 0.12s;
+  }
+  .texture-tool:hover { border-color: var(--ink); }
+  .texture-tool.active { border: 2px solid var(--selected); }
+  .texture-tool svg { width: 100%; height: 100%; display: block; }
+  .texture-tool .label {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    background: rgba(244, 236, 214, 0.9);
+    font-size: 7px;
+    letter-spacing: 0.05em;
+    text-align: center;
+    padding: 1px 0;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+
+  /* ===== Sliders ===== */
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-bottom: 8px;
+  }
+  .slider-label {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--graphite);
+    display: flex;
+    justify-content: space-between;
+  }
+  .slider-label span:last-child { color: var(--ink); }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--ink);
+  }
+
+  /* ===== Color palette ===== */
+  .color-row {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 3px;
+  }
+  .color-swatch {
+    aspect-ratio: 1;
+    cursor: pointer;
+    border: 1px solid var(--panel-border);
+    transition: all 0.12s;
+  }
+  .color-swatch:hover { transform: scale(1.05); }
+  .color-swatch.active { border: 2px solid var(--ink); transform: scale(1.05); }
+
+  /* ===== Action buttons ===== */
+  .actions { display: flex; flex-direction: column; gap: 5px; }
+  .action-btn {
+    padding: 8px;
+    background: var(--paper);
+    border: 1px solid var(--ink);
+    cursor: pointer;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink);
+    transition: all 0.12s;
+  }
+  .action-btn:hover { background: var(--ink); color: var(--paper); }
+  .action-btn.primary { background: var(--ink); color: var(--paper); }
+  .action-btn.primary:hover { background: var(--paper); color: var(--ink); }
+  .action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* ===== Canvas ===== */
+  #canvas-area {
+    flex: 1;
+    position: relative;
+    overflow: auto;
+    background: var(--paper);
+    background-image:
+      radial-gradient(ellipse at 30% 30%, rgba(122, 90, 50, 0.05), transparent 60%),
+      radial-gradient(ellipse at 70% 70%, rgba(50, 40, 30, 0.04), transparent 60%);
+  }
+  #canvas-area::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(0,0,0,0.013) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.013) 0 1px, transparent 1px 4px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #stage {
+    position: relative;
+    margin: 24px;
+    background: var(--paper);
+    box-shadow: 0 8px 24px rgba(20, 16, 8, 0.10), 0 1px 0 rgba(0,0,0,0.05);
+    isolation: isolate;
+  }
+
+  #stage-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+  }
+  #photo-bg {
+    position: absolute;
+    inset: 0;
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* ===== Header ===== */
+  #canvas-header {
+    position: fixed;
+    top: 18px;
+    right: 24px;
+    z-index: 5;
+    pointer-events: none;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--graphite);
+    text-align: right;
+  }
+  #canvas-header .title {
+    font-family: 'EB Garamond', serif;
+    font-size: 14px;
+    font-style: italic;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--ink);
+    margin-top: 2px;
+    pointer-events: auto;
+    cursor: text;
+    outline: none;
+    padding: 1px 4px;
+    border-bottom: 1px dashed transparent;
+    transition: border-color 0.15s;
+    display: inline-block;
+    min-width: 80px;
+  }
+  #canvas-header .title:hover {
+    border-bottom-color: var(--graphite-light);
+  }
+  #canvas-header .title:focus {
+    border-bottom-color: var(--ink);
+  }
+
+  /* ===== Status / hint ===== */
+  #status {
+    position: fixed;
+    bottom: 16px;
+    right: 22px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--graphite);
+    z-index: 5;
+    pointer-events: none;
+    background: rgba(244, 236, 214, 0.85);
+    padding: 4px 10px;
+  }
+
+  /* ===== Legend panel ===== */
+  #legend-panel {
+    position: fixed;
+    bottom: 50px;
+    right: 24px;
+    z-index: 6;
+    background: rgba(244, 236, 214, 0.95);
+    border: 1px solid var(--panel-border);
+    padding: 14px 16px;
+    max-width: 320px;
+    box-shadow: 2px 2px 0 rgba(0,0,0,0.06);
+    display: none;
+  }
+  #legend-panel.has-entries { display: block; }
+  #legend-panel .legend-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--graphite);
+    margin-bottom: 8px;
+  }
+  .legend-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+  .legend-symbol {
+    width: 22px; height: 22px;
+    border: 1px solid var(--ink);
+    border-radius: 50%;
+    background: var(--paper);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'EB Garamond', serif;
+    font-style: italic;
+    font-size: 13px;
+    color: var(--ink);
+    flex-shrink: 0;
+  }
+  .legend-input {
+    flex: 1;
+    border: none;
+    border-bottom: 1px dashed var(--graphite-light);
+    background: transparent;
+    font-family: 'EB Garamond', serif;
+    font-style: italic;
+    font-size: 14px;
+    color: var(--ink);
+    outline: none;
+    padding: 2px 0;
+    min-width: 0;
+  }
+  .legend-input:focus { border-bottom-color: var(--ink); }
+
+  /* ===== Label input ===== */
+  #label-input {
+    position: fixed;
+    z-index: 100;
+    background: var(--paper);
+    border: 1px solid var(--ink);
+    padding: 4px 8px;
+    font-family: 'EB Garamond', serif;
+    font-size: 14px;
+    font-style: italic;
+    color: var(--ink);
+    outline: none;
+    min-width: 100px;
+    display: none;
+    box-shadow: 2px 2px 0 rgba(0,0,0,0.1);
+  }
+
+  /* ===== SVG element states ===== */
+  .stage-element { cursor: pointer; }
+  .stage-element.selected {
+    outline: 1px dashed var(--selected);
+    outline-offset: 2px;
+  }
+  .selection-rect {
+    fill: none;
+    stroke: var(--selected);
+    stroke-width: 1;
+    stroke-dasharray: 3 2;
+    pointer-events: none;
+  }
+
+</style>
+</head>
+<body>
+
+<div id="panel">
+  <div class="panel-title">Diagrammatic</div>
+  <div class="panel-subtitle">drawing as hypothesis</div>
+
+  <div class="section">
+    <div class="section-title"><span>Layers</span></div>
+    <div id="layers-list"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title"><span>Mode</span></div>
+    <div class="tool-grid six" id="modes-grid"></div>
+  </div>
+
+  <div class="section" id="ink-section">
+    <div class="section-title"><span>Ink colour</span><small>lines, stamps, labels</small></div>
+    <div class="color-row" id="ink-grid"></div>
+  </div>
+
+  <div class="section" id="brush-section">
+    <div class="section-title"><span>Lines</span><small>traces</small></div>
+    <div class="tool-grid three" id="brushes-grid"></div>
+  </div>
+
+  <div class="section" id="region-section">
+    <div class="section-title"><span>Region tools</span><small>regions</small></div>
+    <div class="tool-grid" id="region-tools-grid"></div>
+  </div>
+
+  <div class="section" id="textures-section">
+    <div class="section-title"><span>Textures</span><small>region fills</small></div>
+    <div class="texture-grid" id="textures-grid"></div>
+  </div>
+
+  <div class="section" id="washes-section">
+    <div class="section-title"><span>Wash colour</span><small>region wash</small></div>
+    <div class="color-row" id="wash-grid"></div>
+    <div class="slider-row" style="margin-top: 10px;">
+      <div class="slider-label"><span>Wash opacity</span><span id="wash-op-val">35%</span></div>
+      <input type="range" id="wash-opacity" min="0" max="100" step="5" value="35">
+    </div>
+  </div>
+
+  <div class="section" id="region-fill-section">
+    <div class="section-title"><span>Region fill</span><small>opaque colour</small></div>
+    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 8px;">
+      <input type="checkbox" id="region-fill-on" style="accent-color: var(--ink); cursor: pointer;">
+      <span>Solid fill</span>
+    </label>
+    <div id="region-fill-options" style="display: none;">
+      <div class="color-row" id="region-fill-grid"></div>
+      <div class="slider-row" style="margin-top: 8px;">
+        <div class="slider-label"><span>Fill opacity</span><span id="region-fill-op-val">100%</span></div>
+        <input type="range" id="region-fill-opacity" min="20" max="100" step="5" value="100">
+      </div>
+    </div>
+  </div>
+
+  <div class="section" id="region-outline-section">
+    <div class="section-title"><span>Region outline</span><small>style & weight</small></div>
+    <div class="tool-grid four" id="outline-style-grid" style="margin-bottom: 8px;">
+      <div class="tool" data-style="none"><span style="font-size:9px;text-transform:none;letter-spacing:0;">none</span></div>
+      <div class="tool active" data-style="solid"><svg viewBox="0 0 32 22"><line x1="3" y1="11" x2="29" y2="11" stroke="currentColor" stroke-width="1.5"/></svg></div>
+      <div class="tool" data-style="dashed"><svg viewBox="0 0 32 22"><line x1="3" y1="11" x2="29" y2="11" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"/></svg></div>
+      <div class="tool" data-style="dotted"><svg viewBox="0 0 32 22"><line x1="3" y1="11" x2="29" y2="11" stroke="currentColor" stroke-width="1.5" stroke-dasharray="0.5 2.5" stroke-linecap="round"/></svg></div>
+    </div>
+    <div class="slider-row">
+      <div class="slider-label"><span>Outline weight</span><span id="outline-width-val">1.0</span></div>
+      <input type="range" id="outline-width" min="0.5" max="5" step="0.5" value="1">
+    </div>
+    <div style="font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--graphite); margin-top: 6px;">Outline colour follows current ink</div>
+  </div>
+
+  <div class="section" id="stamps-section">
+    <div class="section-title"><span>Stamps</span><small>annotations</small></div>
+    <div class="tool-grid three" id="stamps-grid"></div>
+    <div class="slider-row" style="margin-top: 12px;">
+      <div class="slider-label"><span>Stamp size</span><span id="stamp-size-val">1.0</span></div>
+      <input type="range" id="stamp-size" min="0.4" max="3" step="0.1" value="1">
+    </div>
+    <div class="slider-row">
+      <div class="slider-label"><span>Stamp spacing</span><span id="stamp-spacing-val">1.0</span></div>
+      <input type="range" id="stamp-spacing" min="0.5" max="4" step="0.1" value="1">
+    </div>
+  </div>
+
+  <div class="section" id="labels-section">
+    <div class="section-title"><span>Labels</span><small>annotations</small></div>
+    <div class="tool-grid" id="labels-grid"></div>
+    <div style="margin-top: 10px;">
+      <div class="slider-label" style="margin-bottom: 4px;"><span>Style</span></div>
+      <div class="tool-grid three" id="label-style-grid">
+        <div class="tool active" data-style="italic"><span style="font-family:'EB Garamond';font-style:italic;font-size:13px;text-transform:none;letter-spacing:0;">italic</span></div>
+        <div class="tool" data-style="upright"><span style="font-family:'EB Garamond';font-size:13px;text-transform:none;letter-spacing:0;">upright</span></div>
+        <div class="tool" data-style="caps"><span style="font-family:'JetBrains Mono';font-size:9px;letter-spacing:0.15em;">CAPS</span></div>
+      </div>
+      <div class="slider-label" style="margin: 8px 0 4px;"><span>Size</span></div>
+      <div class="tool-grid three" id="label-size-grid">
+        <div class="tool" data-size="small"><span style="font-size:11px;text-transform:none;letter-spacing:0;font-style:italic;">small</span></div>
+        <div class="tool active" data-size="medium"><span style="font-size:14px;text-transform:none;letter-spacing:0;font-style:italic;">medium</span></div>
+        <div class="tool" data-size="large"><span style="font-size:18px;text-transform:none;letter-spacing:0;font-style:italic;">large</span></div>
+      </div>
+    </div>
+    <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 6px;">
+      <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft);">
+        <input type="checkbox" id="label-box" style="accent-color: var(--ink); cursor: pointer;">
+        <span>Box around label</span>
+      </label>
+      <div id="label-box-options" style="display: none; margin-top: 4px;">
+        <div style="font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--graphite); margin-bottom: 6px;">Box colour</div>
+        <div class="color-row" id="label-box-grid"></div>
+        <div class="slider-row" style="margin-top: 8px;">
+          <div class="slider-label"><span>Box opacity</span><span id="label-box-op-val">100%</span></div>
+          <input type="range" id="label-box-opacity" min="20" max="100" step="5" value="100">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title"><span>Canvas</span><small>size & format</small></div>
+    <div class="tool-grid three" id="canvas-size-grid" style="margin-bottom: 8px;">
+      <div class="tool" data-cw="1600" data-ch="1100"><span style="font-size:9px;text-transform:none;letter-spacing:0;">landscape<br>1600×1100</span></div>
+      <div class="tool" data-cw="2000" data-ch="1100"><span style="font-size:9px;text-transform:none;letter-spacing:0;">wide<br>2000×1100</span></div>
+      <div class="tool" data-cw="1500" data-ch="1500"><span style="font-size:9px;text-transform:none;letter-spacing:0;">square<br>1500×1500</span></div>
+      <div class="tool" data-cw="1100" data-ch="1600"><span style="font-size:9px;text-transform:none;letter-spacing:0;">portrait<br>1100×1600</span></div>
+      <div class="tool" data-cw="900" data-ch="1600"><span style="font-size:9px;text-transform:none;letter-spacing:0;">tall<br>900×1600</span></div>
+      <div class="tool" data-cw="1600" data-ch="2200"><span style="font-size:9px;text-transform:none;letter-spacing:0;">poster<br>1600×2200</span></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title"><span>Settings</span></div>
+    <div class="slider-row">
+      <div class="slider-label"><span>Stroke</span><span id="stroke-val">1.5</span></div>
+      <input type="range" id="stroke" min="0.5" max="6" step="0.25" value="1.5">
+    </div>
+    <div class="slider-row">
+      <div class="slider-label"><span>Tremor</span><span id="tremor-val">0.6</span></div>
+      <input type="range" id="tremor" min="0" max="2" step="0.1" value="0.6">
+    </div>
+    <div class="slider-row">
+      <div class="slider-label"><span>Texture density</span><span id="density-val">1.0</span></div>
+      <input type="range" id="density" min="0.4" max="2.5" step="0.1" value="1.0">
+    </div>
+    <div class="slider-row">
+      <div class="slider-label"><span>Photo opacity</span><span id="photo-op-val">100%</span></div>
+      <input type="range" id="photo-opacity" min="0" max="100" step="5" value="100">
+    </div>
+    <div style="margin-top: 12px;">
+      <div class="slider-label" style="margin-bottom: 6px;"><span>Paper colour</span></div>
+      <div class="color-row" id="paper-grid"></div>
+    </div>
+    <div class="slider-row">
+      <div class="slider-label"><span>Trace sensitivity</span><span id="trace-sens-val">12</span></div>
+      <input type="range" id="trace-sensitivity" min="3" max="30" step="1" value="12">
+    </div>
+    <div class="slider-row">
+      <div class="slider-label"><span>Trace detail</span><span id="trace-detail-val">2.0</span></div>
+      <input type="range" id="trace-detail" min="0.5" max="6" step="0.5" value="2">
+    </div>
+    <div style="margin-top: 8px;">
+      <div class="slider-label" style="margin-bottom: 4px;"><span>Edge band</span></div>
+      <div class="tool-grid three" id="edge-band-grid" style="margin-bottom: 6px;">
+        <div class="tool" data-band="strong">STRONG</div>
+        <div class="tool active" data-band="all">ALL</div>
+        <div class="tool" data-band="faint">FAINT</div>
+      </div>
+      <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); margin-top: 6px;">
+        <input type="checkbox" id="trace-dedup" checked style="accent-color: var(--ink); cursor: pointer;">
+        <span>Skip nearby existing</span>
+      </label>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title"><span>Actions</span></div>
+    <div class="actions">
+      <button class="action-btn" id="load-photo">Load photo (optional)</button>
+      <button class="action-btn" id="generate-trace">⟳ Generate trace from photo</button>
+      <button class="action-btn" id="find-regions">⊕ Find regions in photo</button>
+      <button class="action-btn" id="remove-photo">Remove photo</button>
+      <button class="action-btn" id="undo-btn">↶ Undo (⌘Z)</button>
+      <button class="action-btn" id="delete-selected">Delete selected (⌫)</button>
+      <button class="action-btn" id="clear-layer">Clear active layer</button>
+      <button class="action-btn primary" id="export-png">Export PNG (1×)</button>
+      <button class="action-btn" id="export-png-large">Export PNG large (3×)</button>
+      <button class="action-btn" id="export-png-huge">Export PNG huge (6×)</button>
+      <button class="action-btn" id="export-svg">Export SVG</button>
+    </div>
+  </div>
+</div>
+
+<div id="canvas-area">
+  <div id="stage">
+    <div id="photo-bg"></div>
+    <svg id="stage-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+</div>
+
+<div id="canvas-header">
+  Diagrammatic study<br>
+  <span class="title" id="diagram-title" contenteditable="true" spellcheck="false">untitled</span>
+</div>
+
+<div id="status">drag on canvas — Ctrl+Z undo</div>
+<div id="legend-panel">
+  <div class="legend-title">Legend</div>
+  <div id="legend-rows"></div>
+  <div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--graphite-light);">
+    <div style="font-size: 8px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--graphite); margin-bottom: 4px;">Legend background</div>
+    <div class="color-row" id="legend-bg-grid" style="margin-bottom: 4px;"></div>
+    <div class="slider-row">
+      <div class="slider-label" style="font-size: 8px;"><span>Opacity</span><span id="legend-bg-op-val">92%</span></div>
+      <input type="range" id="legend-bg-opacity" min="0" max="100" step="5" value="92">
+    </div>
+  </div>
+</div>
+<input type="text" id="label-input" placeholder="label…">
+<input type="file" id="photo-input" accept="image/*" style="display:none;">
+
+<script>
+// ============================================================================
+// DIAGRAMMATIC — vector-based diagram tool
+// ============================================================================
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+let STAGE_W = 1600;
+let STAGE_H = 1100;
+
+const state = {
+  mode: 'draw',           // draw | region | stamp | label | select
+  brush: 'solid',         // solid | dashed | dotted | drift | arrow | bracket
+  regionTool: 'lasso',    // lasso | polygon | rect
+  texture: null,          // null | trees | dotgrid | halftone | hex | hatch | etc
+  wash: '#dd8a30',
+  washOpacity: 0.35,
+  stamp: 'door',
+  stampSize: 1,
+  stampSpacing: 1,
+  labelType: 'anchor',
+  labelBox: false,
+  labelBoxColor: '#f4ecd6',
+  labelBoxOpacity: 1,
+  labelStyle: 'italic',  // italic | upright | caps
+  labelSize: 'medium',   // small | medium | large
+  numberCounter: 1,
+  edgeBand: 'all',
+  traceDedup: true,
+  paperColor: '#f4ecd6',
+  inkColor: '#15140f',
+  legendEntries: [],
+  legendPos: { x: 32, y: STAGE_H - 280 },
+  legendBgColor: '#f4ecd6',
+  legendBgOpacity: 0.92,
+  // Region styling
+  fill: null,            // null = no solid fill
+  fillOpacity: 1,
+  outlineStyle: 'solid', // none | solid | dashed | dotted
+  outlineWidth: 1,
+  activeLayer: 'traces',  // photo | traces | regions | annotations
+  stroke: 1.5,
+  tremor: 0.6,
+  density: 1.0,
+  photoUrl: null,
+  photoOpacity: 1,
+  // Object stores per layer
+  elements: {
+    traces: [],
+    regions: [],
+    annotations: [],
+  },
+  selected: null,
+  // For interaction
+  isDrawing: false,
+  drawingPoints: [],
+  polygonPoints: [],
+  dragStart: null,
+  pendingLabelPos: null,
+  // History
+  undoStack: [],
+  maxUndo: 40,
+};
+
+// ============================================================================
+// LAYER META
+// ============================================================================
+const layerMeta = {
+  photo:       { name: 'Photo (base)', editable: false },
+  traces:      { name: 'Traces',        editable: true },
+  regions:     { name: 'Regions',       editable: true },
+  annotations: { name: 'Annotations',   editable: true },
+};
+
+const layerOrder = ['photo', 'traces', 'regions', 'annotations'];
+
+// ============================================================================
+// MODES
+// ============================================================================
+const modes = [
+  { id: 'draw',   label: 'Draw',   layer: 'traces',      svg: '<path d="M2 18 Q 10 4 18 14 T 30 8" stroke="currentColor" stroke-width="1.5" fill="none"/>' },
+  { id: 'region', label: 'Region', layer: 'regions',     svg: '<path d="M3 4 L26 4 L29 18 L8 22 Z" stroke="currentColor" stroke-width="1.2" fill="none" stroke-dasharray="2 2"/>' },
+  { id: 'fill',   label: 'Fill',   layer: 'regions',     svg: '<path d="M3 14 L9 4 L18 13 L12 23 L9 23 L4 18 Z" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M18 14 L24 19 L24 22 L20 22 Z" fill="currentColor" stroke="none"/>' },
+  { id: 'stamp',  label: 'Stamp',  layer: 'annotations', svg: '<circle cx="16" cy="14" r="6" stroke="currentColor" stroke-width="1.2" fill="none"/><circle cx="16" cy="14" r="2" fill="currentColor"/>' },
+  { id: 'label',  label: 'Label',  layer: 'annotations', svg: '<circle cx="6" cy="18" r="2" fill="currentColor"/><line x1="6" y1="18" x2="22" y2="6" stroke="currentColor" stroke-width="1"/><text x="22" y="8" font-size="6" fill="currentColor" font-family="serif" font-style="italic">label</text>' },
+  { id: 'select', label: 'Select', layer: null,          svg: '<path d="M5 4 L5 22 L11 16 L15 22 L18 21 L14 15 L21 14 Z" fill="currentColor" stroke="none"/>' },
+];
+
+// ============================================================================
+// BRUSHES (line types)
+// ============================================================================
+const brushes = [
+  { id: 'solid',  label: 'Solid',  svg: '<line x1="2" y1="11" x2="30" y2="11" stroke="currentColor" stroke-width="1.5"/>' },
+  { id: 'dashed', label: 'Dashed', svg: '<line x1="2" y1="11" x2="30" y2="11" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2"/>' },
+  { id: 'dotted', label: 'Dotted', svg: '<line x1="2" y1="11" x2="30" y2="11" stroke="currentColor" stroke-width="1.5" stroke-dasharray="0.5 2.5" stroke-linecap="round"/>' },
+  { id: 'drift',  label: 'Drift',  svg: '<path d="M2 11 Q 6 5 10 11 T 18 11 T 26 11 T 30 11" stroke="currentColor" stroke-width="1.5" fill="none"/>' },
+  { id: 'arrow',  label: 'Arrow',  svg: '<line x1="2" y1="11" x2="24" y2="11" stroke="currentColor" stroke-width="1.5"/><path d="M24 7 L30 11 L24 15" stroke="currentColor" stroke-width="1.5" fill="none"/>' },
+  { id: 'polyarrow', label: 'Polyarrow', svg: '<polyline points="2,18 10,8 18,14 26,5" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M22 7 L26 5 L25 9" stroke="currentColor" stroke-width="1.5" fill="none"/>' },
+  { id: 'erase',  label: 'Erase',  svg: '<rect x="6" y="6" width="20" height="10" stroke="currentColor" stroke-width="1" fill="none" stroke-dasharray="2 1.5"/>' },
+];
+
+// ============================================================================
+// REGION TOOLS
+// ============================================================================
+const regionTools = [
+  { id: 'lasso',   label: 'Lasso',   svg: '<path d="M3 8 Q 8 2 16 4 Q 26 6 28 14 Q 26 20 16 19 Q 6 18 3 8 Z" stroke="currentColor" stroke-width="1.2" fill="none"/>' },
+  { id: 'polygon', label: 'Polygon', svg: '<path d="M5 5 L25 4 L28 18 L18 21 L4 16 Z" stroke="currentColor" stroke-width="1.2" fill="none"/><circle cx="5" cy="5" r="1.5" fill="currentColor"/><circle cx="25" cy="4" r="1.5" fill="currentColor"/><circle cx="28" cy="18" r="1.5" fill="currentColor"/><circle cx="18" cy="21" r="1.5" fill="currentColor"/><circle cx="4" cy="16" r="1.5" fill="currentColor"/>' },
+];
+
+// ============================================================================
+// TEXTURES — each is a function returning an SVG <pattern> definition
+// ============================================================================
+const textures = {
+  none: { label: 'None', preview: '' },
+
+  trees: {
+    label: 'Forest',
+    preview: '<g fill="#15140f"><path d="M5 14 L8 6 L11 14 Z M9 13 L9 16"/><path d="M14 18 L17 10 L20 18 Z M18 17 L18 20"/><path d="M22 12 L25 4 L28 12 Z M26 11 L26 14"/></g>',
+    pattern: (id, density) => {
+      const size = 24 / density;
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size}">
+        <g fill="#15140f">
+          <path d="M${size/2 - 4} ${size*0.6} L${size/2} ${size*0.25} L${size/2 + 4} ${size*0.6} Z"/>
+          <line x1="${size/2}" y1="${size*0.55}" x2="${size/2}" y2="${size*0.75}" stroke="#15140f" stroke-width="0.8"/>
+          <path d="M${size*0.15 - 3} ${size*0.95} L${size*0.15} ${size*0.7} L${size*0.15 + 3} ${size*0.95} Z" opacity="0.85"/>
+          <path d="M${size*0.85 - 3} ${size*0.95} L${size*0.85} ${size*0.7} L${size*0.85 + 3} ${size*0.95} Z" opacity="0.85"/>
+        </g>
+      </pattern>`;
+    }
+  },
+
+  dotgrid: {
+    label: 'Dot grid',
+    preview: '<g fill="#15140f"><circle cx="6" cy="6" r="1.2"/><circle cx="16" cy="6" r="1.2"/><circle cx="26" cy="6" r="1.2"/><circle cx="6" cy="16" r="1.2"/><circle cx="16" cy="16" r="1.2"/><circle cx="26" cy="16" r="1.2"/><circle cx="6" cy="26" r="1.2"/><circle cx="16" cy="26" r="1.2"/><circle cx="26" cy="26" r="1.2"/></g>',
+    pattern: (id, density) => {
+      const size = 12 / density;
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size}">
+        <circle cx="${size/2}" cy="${size/2}" r="${Math.max(0.8, size/12)}" fill="#15140f"/>
+      </pattern>`;
+    }
+  },
+
+  halftone: {
+    label: 'Halftone',
+    preview: '<g fill="#15140f"><circle cx="5" cy="5" r="2"/><circle cx="13" cy="5" r="2"/><circle cx="21" cy="5" r="2"/><circle cx="29" cy="5" r="2"/><circle cx="5" cy="13" r="2"/><circle cx="13" cy="13" r="2"/><circle cx="21" cy="13" r="2"/><circle cx="29" cy="13" r="2"/><circle cx="5" cy="21" r="2"/><circle cx="13" cy="21" r="2"/><circle cx="21" cy="21" r="2"/><circle cx="29" cy="21" r="2"/></g>',
+    pattern: (id, density) => {
+      const size = 8 / density;
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size}">
+        <circle cx="${size/2}" cy="${size/2}" r="${size * 0.32}" fill="#15140f"/>
+      </pattern>`;
+    }
+  },
+
+  hex: {
+    label: 'Hex mesh',
+    preview: '<g stroke="#15140f" stroke-width="0.8" fill="none"><path d="M4 8 L8 4 L14 4 L18 8 L14 12 L8 12 Z M18 8 L22 4 L28 4 L32 8 L28 12 L22 12 Z M14 12 L18 16 L14 20 L8 20 L4 16 L8 12 Z M28 12 L32 16 L28 20 L22 20 L18 16 L22 12 Z"/></g>',
+    pattern: (id, density) => {
+      const r = 10 / density;
+      const w = r * Math.sqrt(3);
+      const h = r * 1.5;
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${w * 2}" height="${h * 2}">
+        <path d="M ${w} 0 L ${w*2} ${r/2} L ${w*2} ${r*1.5} L ${w} ${r*2} L 0 ${r*1.5} L 0 ${r/2} Z" fill="none" stroke="#15140f" stroke-width="0.8"/>
+        <path d="M 0 ${r*1.5} L 0 ${r*2.5} M ${w*2} ${r*1.5} L ${w*2} ${r*2.5} M ${w} ${r*2} L ${w} ${r*3}" fill="none" stroke="#15140f" stroke-width="0.8"/>
+      </pattern>`;
+    }
+  },
+
+  hatch: {
+    label: 'Hatch',
+    preview: '<g stroke="#15140f" stroke-width="0.8"><line x1="0" y1="32" x2="32" y2="0"/><line x1="-8" y1="24" x2="24" y2="-8"/><line x1="8" y1="40" x2="40" y2="8"/></g>',
+    pattern: (id, density) => {
+      const size = 8 / density;
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size}">
+        <line x1="0" y1="${size}" x2="${size}" y2="0" stroke="#15140f" stroke-width="0.7"/>
+      </pattern>`;
+    }
+  },
+
+  hatchTight: {
+    label: 'Hatch ×',
+    preview: '<g stroke="#15140f" stroke-width="0.8"><line x1="0" y1="32" x2="32" y2="0"/><line x1="0" y1="0" x2="32" y2="32"/><line x1="-8" y1="24" x2="24" y2="-8"/><line x1="8" y1="40" x2="40" y2="8"/></g>',
+    pattern: (id, density) => {
+      const size = 8 / density;
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size}">
+        <line x1="0" y1="${size}" x2="${size}" y2="0" stroke="#15140f" stroke-width="0.7"/>
+        <line x1="0" y1="0" x2="${size}" y2="${size}" stroke="#15140f" stroke-width="0.7"/>
+      </pattern>`;
+    }
+  },
+
+  triangles: {
+    label: 'Triangles',
+    preview: '<g stroke="#15140f" stroke-width="0.7" fill="none"><path d="M3 18 L9 6 L15 18 Z M15 18 L21 6 L27 18 Z M9 30 L15 18 L21 30 Z"/></g>',
+    pattern: (id, density) => {
+      const size = 14 / density;
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size}">
+        <path d="M0 ${size} L${size/2} 0 L${size} ${size} Z" fill="none" stroke="#15140f" stroke-width="0.7"/>
+        <path d="M${size/2} 0 L${size} ${size} L${size*1.5} 0" fill="none" stroke="#15140f" stroke-width="0.7"/>
+      </pattern>`;
+    }
+  },
+
+  squiggle: {
+    label: 'Squiggle',
+    preview: '<g stroke="#15140f" stroke-width="0.8" fill="none"><path d="M2 8 Q 5 4 8 8 T 14 8 T 20 8 T 26 8 T 30 8"/><path d="M2 18 Q 5 14 8 18 T 14 18 T 20 18 T 26 18 T 30 18"/><path d="M2 28 Q 5 24 8 28 T 14 28 T 20 28 T 26 28 T 30 28"/></g>',
+    pattern: (id, density) => {
+      const size = 20 / density;
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size/2.5}">
+        <path d="M0 ${size/5} Q ${size/8} 0 ${size/4} ${size/5} T ${size/2} ${size/5} T ${3*size/4} ${size/5} T ${size} ${size/5}" fill="none" stroke="#15140f" stroke-width="0.7"/>
+      </pattern>`;
+    }
+  },
+
+  rings: {
+    label: 'Rings',
+    preview: '<g stroke="#15140f" stroke-width="0.7" fill="none"><circle cx="16" cy="16" r="3"/><circle cx="16" cy="16" r="7"/><circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="15"/></g>',
+    pattern: (id, density) => {
+      const size = 30 / density;
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size}">
+        <circle cx="${size/2}" cy="${size/2}" r="${size*0.1}" fill="none" stroke="#15140f" stroke-width="0.6"/>
+        <circle cx="${size/2}" cy="${size/2}" r="${size*0.25}" fill="none" stroke="#15140f" stroke-width="0.6"/>
+        <circle cx="${size/2}" cy="${size/2}" r="${size*0.4}" fill="none" stroke="#15140f" stroke-width="0.6"/>
+      </pattern>`;
+    }
+  },
+
+  wave: {
+    label: 'Wave',
+    preview: '<g stroke="#15140f" stroke-width="0.8" fill="none"><path d="M2 6 C 6 2, 10 10, 14 6 S 22 2, 26 6 S 32 10, 36 6"/><path d="M2 16 C 6 12, 10 20, 14 16 S 22 12, 26 16 S 32 20, 36 16"/><path d="M2 26 C 6 22, 10 30, 14 26 S 22 22, 26 26 S 32 30, 36 26"/></g>',
+    pattern: (id, density) => {
+      const size = 16 / density;
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size/3}">
+        <path d="M0 ${size/6} C ${size/4} 0, ${size/4} ${size/3}, ${size/2} ${size/6} S ${3*size/4} 0, ${size} ${size/6}" fill="none" stroke="#15140f" stroke-width="0.8"/>
+      </pattern>`;
+    }
+  },
+
+  grid: {
+    label: 'Grid',
+    preview: '<g stroke="#15140f" stroke-width="0.6"><line x1="0" y1="8" x2="32" y2="8"/><line x1="0" y1="16" x2="32" y2="16"/><line x1="0" y1="24" x2="32" y2="24"/><line x1="8" y1="0" x2="8" y2="32"/><line x1="16" y1="0" x2="16" y2="32"/><line x1="24" y1="0" x2="24" y2="32"/></g>',
+    pattern: (id, density) => {
+      const size = 14 / density;
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size}">
+        <path d="M ${size} 0 L 0 0 0 ${size}" fill="none" stroke="#15140f" stroke-width="0.6"/>
+      </pattern>`;
+    }
+  },
+
+  stipple: {
+    label: 'Stipple',
+    preview: '<g fill="#15140f"><circle cx="3" cy="5" r="0.7"/><circle cx="9" cy="3" r="0.7"/><circle cx="15" cy="7" r="0.7"/><circle cx="22" cy="4" r="0.7"/><circle cx="28" cy="9" r="0.7"/><circle cx="5" cy="13" r="0.7"/><circle cx="12" cy="15" r="0.7"/><circle cx="19" cy="12" r="0.7"/><circle cx="26" cy="16" r="0.7"/><circle cx="2" cy="22" r="0.7"/><circle cx="8" cy="25" r="0.7"/><circle cx="14" cy="22" r="0.7"/><circle cx="22" cy="26" r="0.7"/><circle cx="29" cy="23" r="0.7"/></g>',
+    pattern: (id, density) => {
+      const size = 18 / density;
+      // Pseudo-random stipple
+      let dots = '';
+      const seed = 42;
+      const rand = (i) => {
+        const x = Math.sin(i * 12.9898 + seed) * 43758.5453;
+        return x - Math.floor(x);
+      };
+      const n = Math.floor(8 * density);
+      for (let i = 0; i < n; i++) {
+        const x = rand(i*2) * size;
+        const y = rand(i*2+1) * size;
+        dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="0.6" fill="#15140f"/>`;
+      }
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size}">${dots}</pattern>`;
+    }
+  },
+};
+
+const textureKeys = ['none', 'trees', 'dotgrid', 'halftone', 'hex', 'hatch', 'hatchTight', 'triangles', 'squiggle', 'rings', 'wave', 'grid', 'stipple'];
+
+// ============================================================================
+// WASH COLORS (translucent fill colors)
+// ============================================================================
+const washColors = [
+  '#dd8a30', // amber
+  '#c8542a', // burnt orange
+  '#7a3a1a', // sepia
+  '#a82835', // crimson
+  '#d8a8b0', // dusty pink
+  '#8a4a78', // mulberry
+  '#5a4a8a', // violet
+  '#3a5a8a', // navy
+  '#4a8a8a', // teal
+  '#5a8a4a', // moss
+  '#a8a040', // ochre
+  '#d8c050', // yellow
+  '#7a6a4a', // taupe
+  '#5a4a3a', // umber
+  '#15140f', // ink
+  '#f4ecd6', // paper (erase wash)
+];
+
+// ============================================================================
+// STAMPS — annotations as small SVG glyphs
+// ============================================================================
+const stamps = {
+  door:    { label: 'Door',    render: () => `<rect x="-12" y="-7" width="24" height="14" fill="none" stroke="#15140f" stroke-width="1"/><text x="0" y="2" text-anchor="middle" font-family="EB Garamond" font-size="9" font-style="italic" fill="#15140f">door</text>` },
+  marker:  { label: 'Marker',  render: () => `<circle cx="0" cy="0" r="9" fill="none" stroke="#15140f" stroke-width="1"/><circle cx="0" cy="0" r="2" fill="#15140f"/><line x1="0" y1="-9" x2="0" y2="-13" stroke="#15140f" stroke-width="0.8"/><line x1="0" y1="9" x2="0" y2="13" stroke="#15140f" stroke-width="0.8"/><line x1="-9" y1="0" x2="-13" y2="0" stroke="#15140f" stroke-width="0.8"/><line x1="9" y1="0" x2="13" y2="0" stroke="#15140f" stroke-width="0.8"/>` },
+  gear:    { label: 'Gear',    render: () => {
+    let teeth = '';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const x1 = Math.cos(a) * 8, y1 = Math.sin(a) * 8;
+      const x2 = Math.cos(a) * 12, y2 = Math.sin(a) * 12;
+      teeth += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#15140f" stroke-width="1"/>`;
+    }
+    return `<circle cx="0" cy="0" r="8" fill="none" stroke="#15140f" stroke-width="1"/><circle cx="0" cy="0" r="3" fill="none" stroke="#15140f" stroke-width="0.8"/>${teeth}`;
+  }},
+  burst:   { label: 'Burst',   render: () => {
+    let rays = '';
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const r1 = 3 + (i % 3) * 0.5;
+      const r2 = 14 + (i % 4) * 1.5;
+      rays += `<line x1="${(Math.cos(a)*r1).toFixed(1)}" y1="${(Math.sin(a)*r1).toFixed(1)}" x2="${(Math.cos(a)*r2).toFixed(1)}" y2="${(Math.sin(a)*r2).toFixed(1)}" stroke="#15140f" stroke-width="0.7"/>`;
+    }
+    return rays + `<circle cx="0" cy="0" r="2" fill="#15140f"/>`;
+  }},
+  spiral:  { label: 'Spiral',  render: () => {
+    let pts = [];
+    for (let i = 0; i < 60; i++) {
+      const t = i / 60;
+      const r = t * 12;
+      const a = t * Math.PI * 4;
+      pts.push(`${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`);
+    }
+    return `<polyline points="${pts.join(' ')}" fill="none" stroke="#15140f" stroke-width="0.8"/>`;
+  }},
+  node:    { label: 'Node',    render: () => `<circle cx="0" cy="0" r="3" fill="#15140f"/>` },
+  rings:   { label: 'Rings',   render: () => `<circle cx="0" cy="0" r="3" fill="none" stroke="#15140f" stroke-width="0.7"/><circle cx="0" cy="0" r="6" fill="none" stroke="#15140f" stroke-width="0.7"/><circle cx="0" cy="0" r="9" fill="none" stroke="#15140f" stroke-width="0.7"/><circle cx="0" cy="0" r="12" fill="none" stroke="#15140f" stroke-width="0.7"/>` },
+  arrow:   { label: 'Arrow',   render: () => `<line x1="-12" y1="0" x2="10" y2="0" stroke="#15140f" stroke-width="1.2"/><path d="M 4 -5 L 12 0 L 4 5" fill="none" stroke="#15140f" stroke-width="1.2"/>` },
+  cross:   { label: 'Cross',   render: () => `<line x1="-10" y1="-10" x2="10" y2="10" stroke="#15140f" stroke-width="1.2"/><line x1="-10" y1="10" x2="10" y2="-10" stroke="#15140f" stroke-width="1.2"/>` },
+  number:  { label: 'Number',  render: (n) => `<circle cx="0" cy="0" r="11" fill="#f4ecd6" stroke="#15140f" stroke-width="1"/><text x="0" y="4" text-anchor="middle" font-family="EB Garamond" font-size="13" font-style="italic" fill="#15140f">${n ?? '1'}</text>` },
+  letter:  { label: 'Letter',  render: (n) => `<circle cx="0" cy="0" r="11" fill="#f4ecd6" stroke="#15140f" stroke-width="1"/><text x="0" y="4" text-anchor="middle" font-family="EB Garamond" font-size="13" font-style="italic" fill="#15140f">${n ?? 'a'}</text>` },
+};
+
+const stampKeys = Object.keys(stamps);
+
+const labelTools = [
+  { id: 'anchor',  label: 'Anchor',  svg: '<circle cx="6" cy="18" r="2" fill="currentColor"/><line x1="6" y1="18" x2="22" y2="6" stroke="currentColor" stroke-width="1"/><text x="22" y="8" font-size="6" fill="currentColor" font-family="serif" font-style="italic">label</text>' },
+  { id: 'caption', label: 'Caption', svg: '<text x="2" y="13" font-size="9" fill="currentColor" font-family="serif" font-style="italic">caption</text>' },
+];
+
+// ============================================================================
+// INIT STAGE
+// ============================================================================
+const stageEl = document.getElementById('stage');
+const svgEl = document.getElementById('stage-svg');
+const photoBgEl = document.getElementById('photo-bg');
+
+stageEl.style.width = STAGE_W + 'px';
+stageEl.style.height = STAGE_H + 'px';
+svgEl.setAttribute('viewBox', `0 0 ${STAGE_W} ${STAGE_H}`);
+svgEl.setAttribute('width', STAGE_W);
+svgEl.setAttribute('height', STAGE_H);
+
+// Defs for patterns
+const defs = document.createElementNS(SVG_NS, 'defs');
+svgEl.appendChild(defs);
+
+// Layer groups
+const groups = {};
+['regions', 'traces', 'annotations'].forEach(k => {
+  const g = document.createElementNS(SVG_NS, 'g');
+  g.setAttribute('id', 'layer-' + k);
+  g.dataset.layer = k;
+  svgEl.appendChild(g);
+  groups[k] = g;
+});
+
+// In-progress preview
+const previewG = document.createElementNS(SVG_NS, 'g');
+previewG.setAttribute('id', 'preview-layer');
+svgEl.appendChild(previewG);
+
+// ============================================================================
+// CONVERT MOUSE TO SVG COORDS
+// ============================================================================
+function getSvgPoint(e) {
+  const pt = svgEl.createSVGPoint();
+  pt.x = e.clientX !== undefined ? e.clientX : e.touches[0].clientX;
+  pt.y = e.clientY !== undefined ? e.clientY : e.touches[0].clientY;
+  const ctm = svgEl.getScreenCTM().inverse();
+  const transformed = pt.matrixTransform(ctm);
+  return { x: transformed.x, y: transformed.y };
+}
+
+// ============================================================================
+// PANEL RENDERING
+// ============================================================================
+function renderPanel() {
+  // Layers
+  const list = document.getElementById('layers-list');
+  list.innerHTML = '';
+  layerOrder.forEach(key => {
+    const meta = layerMeta[key];
+    const isActive = state.activeLayer === key;
+    const count = state.elements[key]?.length;
+    const visible = isLayerVisible(key);
+
+    const row = document.createElement('div');
+    row.className = 'layer-row' + (isActive ? ' active' : '');
+    row.innerHTML = `
+      <div class="layer-vis ${visible ? 'visible' : ''}" data-key="${key}"></div>
+      <div class="layer-name">${meta.name}</div>
+      ${count !== undefined ? `<div class="layer-count">${count}</div>` : ''}
+    `;
+    row.addEventListener('click', (e) => {
+      if (e.target.classList.contains('layer-vis')) {
+        toggleLayerVisibility(key);
+      } else if (meta.editable) {
+        setActiveLayer(key);
+      }
+    });
+    list.appendChild(row);
+  });
+
+  // Modes
+  renderToolGrid('modes-grid', modes, state.mode, (id) => setMode(id));
+
+  // Brushes
+  renderToolGrid('brushes-grid', brushes, state.brush, (id) => { state.brush = id; renderPanel(); });
+
+  // Region tools
+  renderToolGrid('region-tools-grid', regionTools, state.regionTool, (id) => { state.regionTool = id; renderPanel(); });
+
+  // Textures
+  const tg = document.getElementById('textures-grid');
+  tg.innerHTML = '';
+  textureKeys.forEach(key => {
+    const tex = textures[key];
+    const btn = document.createElement('div');
+    btn.className = 'texture-tool' + (state.texture === key ? ' active' : '');
+    btn.innerHTML = `<svg viewBox="0 0 32 32">${tex.preview}</svg><div class="label">${tex.label}</div>`;
+    btn.addEventListener('click', () => {
+      state.texture = (state.texture === key) ? null : (key === 'none' ? null : key);
+      renderPanel();
+    });
+    tg.appendChild(btn);
+  });
+
+  // Wash
+  const wg = document.getElementById('wash-grid');
+  wg.innerHTML = '';
+  washColors.forEach(c => {
+    const sw = document.createElement('div');
+    sw.className = 'color-swatch' + (state.wash === c ? ' active' : '');
+    sw.style.background = c;
+    sw.title = c;
+    sw.addEventListener('click', () => { state.wash = c; renderPanel(); });
+    wg.appendChild(sw);
+  });
+
+  // Stamps
+  const sg = document.getElementById('stamps-grid');
+  sg.innerHTML = '';
+  stampKeys.forEach(key => {
+    const st = stamps[key];
+    const btn = document.createElement('div');
+    btn.className = 'tool' + (state.stamp === key ? ' active' : '');
+    btn.innerHTML = `<svg viewBox="-16 -16 32 32">${st.render()}</svg><span>${st.label}</span>`;
+    btn.addEventListener('click', () => { state.stamp = key; renderPanel(); });
+    sg.appendChild(btn);
+  });
+
+  // Labels
+  renderToolGrid('labels-grid', labelTools, state.labelType, (id) => { state.labelType = id; renderPanel(); });
+
+  // Section visibility
+  document.getElementById('brush-section').style.display    = state.mode === 'draw' ? 'block' : 'none';
+  document.getElementById('region-section').style.display   = state.mode === 'region' ? 'block' : 'none';
+  document.getElementById('textures-section').style.display = state.mode === 'region' ? 'block' : 'none';
+  document.getElementById('washes-section').style.display   = state.mode === 'region' ? 'block' : 'none';
+  document.getElementById('stamps-section').style.display   = state.mode === 'stamp' ? 'block' : 'none';
+  document.getElementById('labels-section').style.display   = state.mode === 'label' ? 'block' : 'none';
+}
+
+function renderToolGrid(id, items, activeId, onClick) {
+  const el = document.getElementById(id);
+  el.innerHTML = '';
+  items.forEach(t => {
+    const btn = document.createElement('div');
+    btn.className = 'tool' + (activeId === t.id ? ' active' : '');
+    const vb = t.viewBox || '0 0 32 22';
+    btn.innerHTML = `<svg viewBox="${vb}">${t.svg}</svg><span>${t.label}</span>`;
+    btn.addEventListener('click', () => onClick(t.id));
+    el.appendChild(btn);
+  });
+}
+
+function setMode(id) {
+  state.mode = id;
+  const m = modes.find(x => x.id === id);
+  if (m && m.layer && layerMeta[m.layer].editable) state.activeLayer = m.layer;
+  state.polygonPoints = [];
+  clearSelection();
+  renderPanel();
+  updateStatus();
+}
+
+function setActiveLayer(key) {
+  state.activeLayer = key;
+  renderPanel();
+}
+
+function isLayerVisible(key) {
+  if (key === 'photo') {
+    return state.photoOpacity > 0;
+  }
+  const g = groups[key];
+  return g ? g.style.display !== 'none' : true;
+}
+
+function toggleLayerVisibility(key) {
+  if (key === 'photo') {
+    if (state.photoOpacity > 0) {
+      state._lastPhotoOpacity = state.photoOpacity;
+      state.photoOpacity = 0;
+    } else {
+      state.photoOpacity = state._lastPhotoOpacity ?? 1;
+    }
+    photoBgEl.style.opacity = state.photoOpacity;
+    document.getElementById('photo-opacity').value = state.photoOpacity * 100;
+    document.getElementById('photo-op-val').textContent = Math.round(state.photoOpacity * 100) + '%';
+  } else {
+    const g = groups[key];
+    if (!g) return;
+    g.style.display = g.style.display === 'none' ? '' : 'none';
+  }
+  renderPanel();
+}
+
+// ============================================================================
+// HAND TREMOR — apply small wobble to a point list
+// ============================================================================
+function tremor(points, amount) {
+  if (!amount || amount === 0) return points;
+  // Smooth low-frequency tremor: use noise-like wobble
+  const out = [];
+  let phase = Math.random() * 100;
+  for (let i = 0; i < points.length; i++) {
+    const t = i * 0.3;
+    const wx = (Math.sin(t + phase) + Math.sin(t * 2.3 + phase * 1.7)) * 0.5 * amount;
+    const wy = (Math.cos(t * 1.1 + phase * 0.5) + Math.cos(t * 2.1 + phase * 0.9)) * 0.5 * amount;
+    out.push({ x: points[i].x + wx, y: points[i].y + wy });
+  }
+  return out;
+}
+
+// ============================================================================
+// RDP SIMPLIFICATION
+// ============================================================================
+function simplify(points, tolerance) {
+  if (points.length < 3) return points;
+  const sqDist = (p1, p2) => {
+    const dx = p1.x - p2.x, dy = p1.y - p2.y;
+    return dx*dx + dy*dy;
+  };
+  const sqSegDist = (p, p1, p2) => {
+    let x = p1.x, y = p1.y;
+    let dx = p2.x - x, dy = p2.y - y;
+    if (dx !== 0 || dy !== 0) {
+      const t = ((p.x - x) * dx + (p.y - y) * dy) / (dx*dx + dy*dy);
+      if (t > 1) { x = p2.x; y = p2.y; }
+      else if (t > 0) { x += dx * t; y += dy * t; }
+    }
+    dx = p.x - x; dy = p.y - y;
+    return dx*dx + dy*dy;
+  };
+  const simplifyDP = (pts, first, last, tol2, simplified) => {
+    let maxDist = tol2, index = -1;
+    for (let i = first + 1; i < last; i++) {
+      const d = sqSegDist(pts[i], pts[first], pts[last]);
+      if (d > maxDist) { maxDist = d; index = i; }
+    }
+    if (maxDist > tol2) {
+      if (index - first > 1) simplifyDP(pts, first, index, tol2, simplified);
+      simplified.push(pts[index]);
+      if (last - index > 1) simplifyDP(pts, index, last, tol2, simplified);
+    }
+  };
+  const tol2 = tolerance * tolerance;
+  const simplified = [points[0]];
+  simplifyDP(points, 0, points.length - 1, tol2, simplified);
+  simplified.push(points[points.length - 1]);
+  return simplified;
+}
+
+// ============================================================================
+// ELEMENT RENDERING
+// ============================================================================
+function pointsToPath(points, closed = false) {
+  if (points.length === 0) return '';
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let i = 1; i < points.length; i++) {
+    d += ` L ${points[i].x.toFixed(1)} ${points[i].y.toFixed(1)}`;
+  }
+  if (closed) d += ' Z';
+  return d;
+}
+
+function pointsToSmoothPath(points, closed = false) {
+  if (points.length < 2) return pointsToPath(points, closed);
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const mx = (points[i].x + points[i+1].x) / 2;
+    const my = (points[i].y + points[i+1].y) / 2;
+    d += ` Q ${points[i].x.toFixed(1)} ${points[i].y.toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+  }
+  const last = points[points.length - 1];
+  d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+  if (closed) d += ' Z';
+  return d;
+}
+
+function renderElement(el) {
+  const g = groups[el.layer];
+  if (!g) return null;
+
+  let node;
+
+  if (el.kind === 'trace') {
+    node = document.createElementNS(SVG_NS, 'path');
+    node.setAttribute('d', pointsToSmoothPath(el.points));
+    node.setAttribute('fill', 'none');
+    node.setAttribute('stroke', el.color || '#15140f');
+    node.setAttribute('stroke-width', el.stroke);
+    node.setAttribute('stroke-linecap', 'round');
+    node.setAttribute('stroke-linejoin', 'round');
+    if (el.brush === 'dashed') node.setAttribute('stroke-dasharray', `${el.stroke * 3} ${el.stroke * 2}`);
+    if (el.brush === 'dotted') node.setAttribute('stroke-dasharray', `0.1 ${el.stroke * 2.5}`);
+  }
+  else if (el.kind === 'arrow') {
+    node = document.createElementNS(SVG_NS, 'g');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', el.isPoly ? pointsToPath(el.points) : pointsToSmoothPath(el.points));
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', el.color || '#15140f');
+    path.setAttribute('stroke-width', el.stroke);
+    path.setAttribute('stroke-linecap', 'round');
+    node.appendChild(path);
+    // arrow head
+    const p1 = el.points[el.points.length - 2];
+    const p2 = el.points[el.points.length - 1];
+    if (p1 && p2) {
+      const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+      const headLen = 8 + el.stroke * 1.5;
+      const spread = Math.PI / 7;
+      const ax1 = p2.x - Math.cos(ang - spread) * headLen;
+      const ay1 = p2.y - Math.sin(ang - spread) * headLen;
+      const ax2 = p2.x - Math.cos(ang + spread) * headLen;
+      const ay2 = p2.y - Math.sin(ang + spread) * headLen;
+      const head = document.createElementNS(SVG_NS, 'path');
+      head.setAttribute('d', `M ${ax1.toFixed(1)} ${ay1.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)} L ${ax2.toFixed(1)} ${ay2.toFixed(1)}`);
+      head.setAttribute('fill', 'none');
+      head.setAttribute('stroke', el.color || '#15140f');
+      head.setAttribute('stroke-width', el.stroke);
+      head.setAttribute('stroke-linecap', 'round');
+      head.setAttribute('stroke-linejoin', 'round');
+      node.appendChild(head);
+    }
+  }
+  else if (el.kind === 'region') {
+    node = document.createElementNS(SVG_NS, 'g');
+    const d = el.isPolygon
+      ? pointsToPath(el.points, true)
+      : pointsToSmoothPath(el.points, true);
+
+    // Solid fill (under wash & texture)
+    if (el.fill) {
+      const fill = document.createElementNS(SVG_NS, 'path');
+      fill.setAttribute('d', d);
+      fill.setAttribute('fill', el.fill);
+      fill.setAttribute('opacity', el.fillOpacity ?? 1);
+      fill.setAttribute('stroke', 'none');
+      node.appendChild(fill);
+    }
+
+    // Wash fill
+    if (el.wash) {
+      const wash = document.createElementNS(SVG_NS, 'path');
+      wash.setAttribute('d', d);
+      wash.setAttribute('fill', el.wash);
+      wash.setAttribute('opacity', el.washOpacity ?? 0.35);
+      wash.setAttribute('stroke', 'none');
+      node.appendChild(wash);
+    }
+
+    // Texture fill
+    if (el.texture && textures[el.texture]) {
+      const patternId = `tex-${el.id}-${el.texture}`;
+      const existing = defs.querySelector(`#${patternId}`);
+      if (existing) existing.remove();
+      const patternSvg = textures[el.texture].pattern(patternId, el.density || 1);
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(`<svg xmlns="${SVG_NS}">${patternSvg}</svg>`, 'image/svg+xml');
+      const patternEl = doc.documentElement.firstElementChild;
+      if (patternEl) {
+        const imported = svgEl.ownerDocument.importNode(patternEl, true);
+        defs.appendChild(imported);
+      }
+
+      const tex = document.createElementNS(SVG_NS, 'path');
+      tex.setAttribute('d', d);
+      tex.setAttribute('fill', `url(#${patternId})`);
+      tex.setAttribute('stroke', 'none');
+      node.appendChild(tex);
+    }
+
+    // Outline (only if outlineStyle is not 'none')
+    if (el.outlineStyle !== 'none') {
+      const outline = document.createElementNS(SVG_NS, 'path');
+      outline.setAttribute('d', d);
+      outline.setAttribute('fill', 'none');
+      outline.setAttribute('stroke', el.outline ?? '#15140f');
+      outline.setAttribute('stroke-width', el.outlineWidth ?? 1);
+      if (el.outlineDash) outline.setAttribute('stroke-dasharray', el.outlineDash);
+      node.appendChild(outline);
+    }
+  }
+  else if (el.kind === 'stamp') {
+    node = document.createElementNS(SVG_NS, 'g');
+    node.setAttribute('transform', `translate(${el.x.toFixed(1)} ${el.y.toFixed(1)}) scale(${el.scale ?? 1})`);
+    const stamp = stamps[el.stamp];
+    if (stamp) {
+      // Parse stamp SVG fragment via DOMParser to get proper SVG namespace
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(`<svg xmlns="${SVG_NS}">${stamp.render(el.stampLabel)}</svg>`, 'image/svg+xml');
+      const parsed = doc.documentElement;
+      // Walk all elements and substitute the ink color for the hardcoded black
+      const targetColor = el.color || '#15140f';
+      const walkAndRecolor = (n) => {
+        if (n.nodeType === 1) {
+          ['stroke', 'fill'].forEach(attr => {
+            const v = n.getAttribute(attr);
+            if (v && (v.toLowerCase() === '#15140f' || v.toLowerCase() === '#000' || v.toLowerCase() === '#000000' || v.toLowerCase() === 'black')) {
+              n.setAttribute(attr, targetColor);
+            }
+          });
+          for (let i = 0; i < n.childNodes.length; i++) {
+            walkAndRecolor(n.childNodes[i]);
+          }
+        }
+      };
+      walkAndRecolor(parsed);
+      while (parsed.firstChild) {
+        node.appendChild(parsed.firstChild);
+      }
+    }
+  }
+  else if (el.kind === 'label') {
+    node = document.createElementNS(SVG_NS, 'g');
+    // Determine font properties
+    const sizeMap = { small: 11, medium: 15, large: 22 };
+    const baseSize = sizeMap[el.size] || 15;
+    const captionSize = (el.size === 'large') ? 22 : (el.size === 'small') ? 12 : 16;
+    const isCaps = el.style === 'caps';
+    const fontStyle = (el.style === 'italic') ? 'italic' : 'normal';
+    const fontFamily = isCaps ? 'JetBrains Mono, monospace' : 'EB Garamond, serif';
+    const letterSpacing = isCaps ? '2' : '0';
+    const displayText = isCaps ? el.text.toUpperCase() : el.text;
+
+    if (el.labelType === 'anchor') {
+      // Anchor dot
+      const dot = document.createElementNS(SVG_NS, 'circle');
+      dot.setAttribute('cx', el.x);
+      dot.setAttribute('cy', el.y);
+      dot.setAttribute('r', 2.5);
+      dot.setAttribute('fill', el.color || '#15140f');
+      node.appendChild(dot);
+      // Connector
+      const line = document.createElementNS(SVG_NS, 'line');
+      line.setAttribute('x1', el.x);
+      line.setAttribute('y1', el.y);
+      line.setAttribute('x2', el.tx);
+      line.setAttribute('y2', el.ty);
+      line.setAttribute('stroke', el.color || '#15140f');
+      line.setAttribute('stroke-width', 0.7);
+      node.appendChild(line);
+      // Box (placeholder, will compute size after text)
+      let boxRect = null;
+      if (el.box) {
+        boxRect = document.createElementNS(SVG_NS, 'rect');
+        boxRect.setAttribute('fill', el.boxColor || '#f4ecd6');
+        boxRect.setAttribute('opacity', el.boxOpacity ?? 1);
+        boxRect.setAttribute('stroke', '#15140f');
+        boxRect.setAttribute('stroke-width', '0.5');
+        node.appendChild(boxRect);
+      }
+      // Text
+      const text = document.createElementNS(SVG_NS, 'text');
+      text.setAttribute('x', el.tx + 4);
+      text.setAttribute('y', el.ty - 1);
+      text.setAttribute('font-family', fontFamily);
+      text.setAttribute('font-size', baseSize);
+      text.setAttribute('font-style', fontStyle);
+      text.setAttribute('letter-spacing', letterSpacing);
+      text.setAttribute('fill', el.color || '#15140f');
+      text.textContent = displayText;
+      node.appendChild(text);
+      // Size the box around the text — handles font-loading delays
+      if (boxRect) {
+        sizeBoxToText(boxRect, text, 6, 4);
+      }
+    } else {
+      // Caption
+      let boxRect = null;
+      if (el.box) {
+        boxRect = document.createElementNS(SVG_NS, 'rect');
+        boxRect.setAttribute('fill', el.boxColor || '#f4ecd6');
+        boxRect.setAttribute('opacity', el.boxOpacity ?? 1);
+        boxRect.setAttribute('stroke', '#15140f');
+        boxRect.setAttribute('stroke-width', '0.5');
+        node.appendChild(boxRect);
+      }
+      const text = document.createElementNS(SVG_NS, 'text');
+      text.setAttribute('x', el.x);
+      text.setAttribute('y', el.y);
+      text.setAttribute('font-family', fontFamily);
+      text.setAttribute('font-size', captionSize);
+      text.setAttribute('font-style', fontStyle);
+      text.setAttribute('letter-spacing', letterSpacing);
+      text.setAttribute('fill', el.color || '#15140f');
+      text.textContent = displayText;
+      node.appendChild(text);
+      if (boxRect) {
+        sizeBoxToText(boxRect, text, 7, 5);
+      }
+    }
+  }
+
+  if (node) {
+    node.classList.add('stage-element');
+    node.dataset.elementId = el.id;
+    node.addEventListener('click', (e) => {
+      if (state.mode === 'select' || state.mode === 'draw' && false) {
+        e.stopPropagation();
+        selectElement(el);
+      }
+    });
+    g.appendChild(node);
+    el._node = node;
+  }
+  return node;
+}
+
+function rerenderAllElements() {
+  ['traces', 'regions', 'annotations'].forEach(k => {
+    if (groups[k]) groups[k].innerHTML = '';
+  });
+  // Clear pattern defs
+  Array.from(defs.querySelectorAll('pattern')).forEach(p => p.remove());
+
+  // Render in order: regions first (background), then traces, then annotations
+  state.elements.regions.forEach(el => renderElement(el));
+  state.elements.traces.forEach(el => renderElement(el));
+  state.elements.annotations.forEach(el => renderElement(el));
+}
+
+let nextId = 1;
+function addElement(el, opts = {}) {
+  el.id = nextId++;
+  state.elements[el.layer].push(el);
+  renderElement(el);
+  if (!opts.skipSnapshot) {
+    saveSnapshot();
+    renderPanel();
+  }
+  // Update legend if this is a numbered/lettered stamp
+  if (el.kind === 'stamp' && (el.stamp === 'number' || el.stamp === 'letter')) {
+    rebuildLegend();
+  }
+}
+
+function selectElement(el) {
+  clearSelection();
+  state.selected = el;
+  if (el._node) el._node.classList.add('selected');
+  updateStatus();
+}
+
+function clearSelection() {
+  if (state.selected && state.selected._node) {
+    state.selected._node.classList.remove('selected');
+  }
+  state.selected = null;
+}
+
+function deleteSelected() {
+  if (!state.selected) return;
+  const layer = state.selected.layer;
+  const wasNumbered = state.selected.kind === 'stamp' && (state.selected.stamp === 'number' || state.selected.stamp === 'letter');
+  state.elements[layer] = state.elements[layer].filter(e => e.id !== state.selected.id);
+  if (state.selected._node) state.selected._node.remove();
+  state.selected = null;
+  saveSnapshot();
+  renderPanel();
+  if (wasNumbered) rebuildLegend();
+}
+
+// ============================================================================
+// HISTORY
+// ============================================================================
+function saveSnapshot() {
+  const snap = JSON.stringify({
+    traces: state.elements.traces.map(e => ({...e, _node: undefined})),
+    regions: state.elements.regions.map(e => ({...e, _node: undefined})),
+    annotations: state.elements.annotations.map(e => ({...e, _node: undefined})),
+    legendEntries: state.legendEntries.slice(),
+    legendPos: { ...state.legendPos },
+    nextId,
+  });
+  state.undoStack.push(snap);
+  if (state.undoStack.length > state.maxUndo) state.undoStack.shift();
+}
+
+function undo() {
+  if (state.undoStack.length <= 1) return;
+  state.undoStack.pop();
+  const snap = JSON.parse(state.undoStack[state.undoStack.length - 1]);
+  state.elements.traces = snap.traces;
+  state.elements.regions = snap.regions;
+  state.elements.annotations = snap.annotations;
+  if (snap.legendEntries) state.legendEntries = snap.legendEntries;
+  if (snap.legendPos) state.legendPos = snap.legendPos;
+  nextId = snap.nextId;
+  rerenderAllElements();
+  renderPanel();
+  rebuildLegend();
+}
+
+// ============================================================================
+// INTERACTION
+// ============================================================================
+function onPointerDown(e) {
+  if (e.target.closest('#panel')) return;
+  if (e.target.id === 'label-input') return;
+  e.preventDefault();
+  const p = getSvgPoint(e);
+
+  // ---- Select mode: pick an element to drag ----
+  if (state.mode === 'select') {
+    // Check legend first (it's an SVG group, not a state element)
+    if (e.target.closest('#on-canvas-legend')) {
+      state.isDrawing = true;
+      state._dragMode = 'legend';
+      state._dragOffset = { x: state.legendPos.x - p.x, y: state.legendPos.y - p.y };
+      state._dragStartPoint = p;
+      clearSelection();
+      return;
+    }
+    const el = findElementAt(p);
+    if (el) {
+      selectElement(el);
+      state.isDrawing = true;
+      state._dragMode = 'move';
+      state._dragOffset = computeDragOffset(el, p);
+      state._dragStartPoint = p;
+    } else {
+      clearSelection();
+    }
+    return;
+  }
+
+  // ---- Fill mode: click a region to apply fill, or click photo to flood-fill ----
+  if (state.mode === 'fill') {
+    const region = findRegionAt(p);
+    if (region) {
+      applyFillToRegion(region);
+      return;
+    }
+    if (state.photoUrl) {
+      floodFillFromPhoto(p);
+    }
+    return;
+  }
+
+  if (state.mode === 'draw') {
+    // Polyarrow: click to place vertices; double-click OR click near first vertex closes
+    if (state.brush === 'polyarrow') {
+      const now = Date.now();
+      const lastClick = state._lastPolyClick || 0;
+      const isDoubleClick = (now - lastClick < 400);
+      state._lastPolyClick = now;
+
+      // Close if double-clicked OR clicked near the first vertex
+      const shouldClose = state.polygonPoints.length >= 2 && (
+        isDoubleClick ||
+        (state.polygonPoints.length >= 3 && distSq(p, state.polygonPoints[0]) < 200)
+      );
+
+      if (shouldClose) {
+        addElement({
+          kind: 'arrow',
+          layer: 'traces',
+          points: state.polygonPoints.slice(),
+          stroke: state.stroke,
+          brush: 'arrow',
+          isPoly: true,
+          color: state.inkColor,
+        });
+        state.polygonPoints = [];
+        state._lastPolyClick = 0;
+        previewG.innerHTML = '';
+        return;
+      }
+      state.polygonPoints.push(p);
+      renderPolyarrowPreview();
+      return;
+    }
+    state.isDrawing = true;
+    state.drawingPoints = [p];
+  }
+  else if (state.mode === 'region') {
+    if (state.regionTool === 'lasso') {
+      state.isDrawing = true;
+      state.drawingPoints = [p];
+    } else if (state.regionTool === 'polygon') {
+      const now = Date.now();
+      const lastClick = state._lastPolyClick || 0;
+      const isDoubleClick = (now - lastClick < 400);
+      state._lastPolyClick = now;
+
+      // Close if double-clicked OR clicked near the first vertex
+      const shouldClose = state.polygonPoints.length >= 3 && (
+        isDoubleClick ||
+        distSq(p, state.polygonPoints[0]) < 200
+      );
+
+      if (shouldClose) {
+        commitRegion(state.polygonPoints, true);
+        state.polygonPoints = [];
+        state._lastPolyClick = 0;
+        previewG.innerHTML = '';
+        return;
+      }
+      state.polygonPoints.push(p);
+      renderPolygonPreview();
+    }
+  }
+  else if (state.mode === 'stamp') {
+    // Click-and-drag to paint a trail of stamps
+    state.isDrawing = true;
+    state.dragStart = p;
+    state.drawingPoints = [p];
+    state._stampPaintLast = p;
+    state._stampHoldPos = p;
+    // Compute auto-label if it's a numbered/lettered stamp
+    const stampLabel = computeStampLabel(state.stamp);
+    // Place first stamp immediately (no snapshot — we'll save on release)
+    addElement({
+      kind: 'stamp',
+      layer: 'annotations',
+      stamp: state.stamp,
+      x: p.x, y: p.y,
+      scale: state.stampSize,
+      stampLabel,
+        color: state.inkColor,
+    }, { skipSnapshot: true });
+    if (state.stamp === 'number' || state.stamp === 'letter') {
+      // For numbered stamps, don't accumulate during hold (would produce many of the same number)
+      return;
+    }
+    // Start accumulation timer for staying-still
+    if (state._stampHoldTimer) clearInterval(state._stampHoldTimer);
+    state._stampHoldTimer = setInterval(() => {
+      if (!state.isDrawing || state.mode !== 'stamp' || !state._stampHoldPos) return;
+      const center = state._stampHoldPos;
+      const jitter = state.stampSize * 6;
+      const sx = center.x + (Math.random() - 0.5) * jitter;
+      const sy = center.y + (Math.random() - 0.5) * jitter;
+      addElement({
+        kind: 'stamp',
+        layer: 'annotations',
+        stamp: state.stamp,
+        x: sx, y: sy,
+        scale: state.stampSize,
+        color: state.inkColor,
+      }, { skipSnapshot: true });
+    }, 220);
+  }
+  else if (state.mode === 'label') {
+    if (state.labelType === 'anchor') {
+      // First click sets anchor; we wait for drag-release to set text endpoint
+      state.isDrawing = true;
+      state.drawingPoints = [p, p];
+    } else {
+      // Caption: open text input at the click position
+      state.pendingLabelPos = { x: p.x, y: p.y, type: 'caption' };
+      showLabelInput(e.clientX, e.clientY);
+    }
+  }
+}
+
+function sizeBoxToText(boxRect, text, basePadX = 6, basePadY = 4) {
+  // Proportional padding: longer text needs more breathing room on the right
+  // because italic glyphs at the end can extend beyond the geometric bbox.
+  const computePad = () => {
+    const len = (text.textContent || '').length;
+    return {
+      x: basePadX + Math.min(8, len * 0.4),
+      y: basePadY,
+    };
+  };
+
+  const apply = () => {
+    try {
+      const bbox = text.getBBox();
+      // Refuse to apply a box that's clearly the wrong size (zero / tiny).
+      // This happens when getBBox is called before the text has laid out at all.
+      if (bbox.width < 4 || bbox.height < 4) return;
+      const pad = computePad();
+      // Add a safety margin — enough to absorb italic overshoot at any reasonable font
+      const safetyX = Math.ceil(bbox.width * 0.04) + 2;
+      boxRect.setAttribute('x', bbox.x - pad.x);
+      boxRect.setAttribute('y', bbox.y - pad.y);
+      boxRect.setAttribute('width', bbox.width + pad.x * 2 + safetyX);
+      boxRect.setAttribute('height', bbox.height + pad.y * 2);
+    } catch (e) {}
+  };
+
+  // Initial measure on next frame
+  requestAnimationFrame(apply);
+  // Re-measure when fonts are confirmed ready
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => requestAnimationFrame(apply));
+  }
+  // Repeated re-measures to catch late font swaps and any layout shifts
+  setTimeout(apply, 200);
+  setTimeout(apply, 600);
+  setTimeout(apply, 1200);
+  setTimeout(apply, 2500);
+}
+
+function distSq(p1, p2) {
+  const dx = p1.x - p2.x, dy = p1.y - p2.y;
+  return dx*dx + dy*dy;
+}
+
+// ---- Fill mode helpers ----
+function findRegionAt(p) {
+  // Iterate top-to-bottom (last-drawn first) so the topmost region wins
+  for (let i = state.elements.regions.length - 1; i >= 0; i--) {
+    const el = state.elements.regions[i];
+    if (pointInPolygon(p, el.points)) return el;
+  }
+  return null;
+}
+
+function applyFillToRegion(region) {
+  // Apply current fill, wash, texture, and outline settings to the clicked region
+  region.fill = state.fill;
+  region.fillOpacity = state.fillOpacity;
+  region.wash = state.wash !== '#f4ecd6' ? state.wash : null;
+  region.washOpacity = state.washOpacity;
+  region.texture = state.texture;
+  region.density = state.density;
+  region.outline = state.inkColor;
+  region.outlineWidth = state.outlineWidth;
+  region.outlineStyle = state.outlineStyle;
+  if (state.outlineStyle === 'dashed') {
+    region.outlineDash = `${state.outlineWidth * 4} ${state.outlineWidth * 3}`;
+  } else if (state.outlineStyle === 'dotted') {
+    region.outlineDash = `${state.outlineWidth * 0.5} ${state.outlineWidth * 2.5}`;
+  } else {
+    region.outlineDash = null;
+  }
+  // Re-render
+  if (region._node && region._node.parentNode) {
+    region._node.parentNode.removeChild(region._node);
+  }
+  renderElement(region);
+  saveSnapshot();
+}
+
+// Flood-fill: click on the photo to extract a colour-similar region
+function floodFillFromPhoto(p) {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    // Compute display rect
+    const ratio = Math.min(STAGE_W / img.width, STAGE_H / img.height);
+    const dispW = img.width * ratio;
+    const dispH = img.height * ratio;
+    const offsetX = (STAGE_W - dispW) / 2;
+    const offsetY = (STAGE_H - dispH) / 2;
+
+    // Click position must be inside the photo display rect
+    if (p.x < offsetX || p.x > offsetX + dispW || p.y < offsetY || p.y > offsetY + dispH) {
+      console.log('[fill] click outside photo area');
+      return;
+    }
+
+    // Process at moderate resolution
+    const MAX_DIM = 400;
+    const procScale = Math.min(1, MAX_DIM / Math.max(img.width, img.height));
+    const pW = Math.floor(img.width * procScale);
+    const pH = Math.floor(img.height * procScale);
+
+    const tmp = document.createElement('canvas');
+    tmp.width = pW; tmp.height = pH;
+    const tctx = tmp.getContext('2d');
+    tctx.drawImage(img, 0, 0, pW, pH);
+
+    let imgData;
+    try { imgData = tctx.getImageData(0, 0, pW, pH); }
+    catch (err) { alert('Could not read image pixels.'); return; }
+    const data = imgData.data;
+
+    // Translate stage click to photo-pixel coords
+    const px = Math.floor(((p.x - offsetX) / dispW) * pW);
+    const py = Math.floor(((p.y - offsetY) / dispH) * pH);
+    if (px < 0 || px >= pW || py < 0 || py >= pH) return;
+
+    // Sample target colour
+    const seedIdx = (py * pW + px) * 4;
+    const tr = data[seedIdx], tg = data[seedIdx + 1], tb = data[seedIdx + 2];
+
+    // Flood-fill BFS within colour-distance threshold
+    const tolerance = 35; // colour distance
+    const t2 = tolerance * tolerance;
+    const visited = new Uint8Array(pW * pH);
+    const inRegion = new Uint8Array(pW * pH);
+    const stack = [[px, py]];
+    visited[py * pW + px] = 1;
+    inRegion[py * pW + px] = 1;
+    let count = 0;
+
+    while (stack.length > 0 && count < pW * pH) {
+      const [cx, cy] = stack.pop();
+      count++;
+      const neighs = [[cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]];
+      for (const [nx, ny] of neighs) {
+        if (nx<0||nx>=pW||ny<0||ny>=pH) continue;
+        const ni = ny * pW + nx;
+        if (visited[ni]) continue;
+        visited[ni] = 1;
+        const i = ni * 4;
+        const dr = data[i] - tr, dg = data[i+1] - tg, db = data[i+2] - tb;
+        if (dr*dr + dg*dg + db*db < t2) {
+          inRegion[ni] = 1;
+          stack.push([nx, ny]);
+        }
+      }
+    }
+
+    // Trace the boundary of the flood-filled region
+    // Find leftmost-topmost pixel as start
+    let start = null;
+    outer: for (let y = 0; y < pH; y++) {
+      for (let x = 0; x < pW; x++) {
+        if (inRegion[y*pW + x]) { start = [x, y]; break outer; }
+      }
+    }
+    if (!start) return;
+
+    const boundary = traceBoundary(inRegion, pW, pH, start[0], start[1]);
+    if (boundary.length < 8) {
+      console.log('[fill] region too small');
+      return;
+    }
+
+    // Convert to stage coords
+    const stageScale = dispW / pW;
+    const stagePoints = boundary.map(([x, y]) => ({
+      x: offsetX + x * stageScale,
+      y: offsetY + y * stageScale,
+    }));
+    const simplified = simplify(stagePoints, 2);
+    if (simplified.length < 4) return;
+
+    // Add as a region with current fill settings
+    let outlineDash = null;
+    if (state.outlineStyle === 'dashed') outlineDash = `${state.outlineWidth * 4} ${state.outlineWidth * 3}`;
+    else if (state.outlineStyle === 'dotted') outlineDash = `${state.outlineWidth * 0.5} ${state.outlineWidth * 2.5}`;
+
+    addElement({
+      kind: 'region',
+      layer: 'regions',
+      points: simplified,
+      isPolygon: false,
+      fill: state.fill,
+      fillOpacity: state.fillOpacity,
+      texture: state.texture,
+      density: state.density,
+      wash: state.wash !== '#f4ecd6' ? state.wash : null,
+      washOpacity: state.washOpacity,
+      outline: state.inkColor,
+      outlineWidth: state.outlineWidth,
+      outlineStyle: state.outlineStyle,
+      outlineDash,
+      closed: true,
+    });
+  };
+  img.src = state.photoUrl;
+}
+
+function computeStampLabel(stampType) {
+  if (stampType === 'number') {
+    let max = 0;
+    state.elements.annotations.forEach(el => {
+      if (el.stamp === 'number' && el.stampLabel) {
+        const n = parseInt(el.stampLabel);
+        if (!isNaN(n) && n > max) max = n;
+      }
+    });
+    return String(max + 1);
+  }
+  if (stampType === 'letter') {
+    let max = 0;
+    state.elements.annotations.forEach(el => {
+      if (el.stamp === 'letter' && el.stampLabel) {
+        const code = el.stampLabel.charCodeAt(0) - 96;
+        if (code > max) max = code;
+      }
+    });
+    return String.fromCharCode(97 + max);
+  }
+  return null;
+}
+
+function rebuildLegend() {
+  // Gather all numbered/lettered stamps currently on the canvas
+  const numStamps = state.elements.annotations.filter(el => el.stamp === 'number' && el.stampLabel);
+  const letterStamps = state.elements.annotations.filter(el => el.stamp === 'letter' && el.stampLabel);
+
+  // Sort by their label
+  numStamps.sort((a, b) => parseInt(a.stampLabel) - parseInt(b.stampLabel));
+  letterStamps.sort((a, b) => a.stampLabel.localeCompare(b.stampLabel));
+
+  // Preserve existing user text by stamp id
+  const existingTextByLabel = {};
+  state.legendEntries.forEach(e => {
+    existingTextByLabel[e.kind + ':' + e.label] = e.text;
+  });
+
+  state.legendEntries = [];
+  numStamps.forEach(s => {
+    state.legendEntries.push({
+      kind: 'number',
+      label: s.stampLabel,
+      stampId: s.id,
+      text: existingTextByLabel['number:' + s.stampLabel] || '',
+    });
+  });
+  letterStamps.forEach(s => {
+    state.legendEntries.push({
+      kind: 'letter',
+      label: s.stampLabel,
+      stampId: s.id,
+      text: existingTextByLabel['letter:' + s.stampLabel] || '',
+    });
+  });
+
+  renderLegendPanel();
+}
+
+function renderLegendPanel() {
+  const panel = document.getElementById('legend-panel');
+  const rows = document.getElementById('legend-rows');
+  rows.innerHTML = '';
+  if (state.legendEntries.length === 0) {
+    panel.classList.remove('has-entries');
+    renderLegendOnCanvas();
+    return;
+  }
+  panel.classList.add('has-entries');
+  state.legendEntries.forEach((entry, idx) => {
+    const row = document.createElement('div');
+    row.className = 'legend-row';
+    row.innerHTML = `
+      <div class="legend-symbol">${entry.label}</div>
+      <input class="legend-input" type="text" placeholder="title…" value="${escapeHtml(entry.text || '')}" data-idx="${idx}">
+    `;
+    rows.appendChild(row);
+  });
+  rows.querySelectorAll('.legend-input').forEach(inp => {
+    inp.addEventListener('input', (e) => {
+      const idx = parseInt(e.target.dataset.idx);
+      if (state.legendEntries[idx]) {
+        state.legendEntries[idx].text = e.target.value;
+        renderLegendOnCanvas();
+      }
+    });
+  });
+  renderLegendOnCanvas();
+}
+
+// Render the legend as an SVG group inside the stage so it lives on the canvas
+// and exports with everything else. Position from state.legendPos.
+let legendG = null;
+function renderLegendOnCanvas() {
+  // Remove existing
+  if (legendG && legendG.parentNode) legendG.parentNode.removeChild(legendG);
+  legendG = null;
+
+  const visible = state.legendEntries.filter(e => e.text && e.text.trim());
+  if (visible.length === 0) return;
+
+  legendG = document.createElementNS(SVG_NS, 'g');
+  legendG.setAttribute('id', 'on-canvas-legend');
+  legendG.style.cursor = (state.mode === 'select') ? 'move' : 'default';
+  legendG.dataset.legend = '1';
+
+  const lx = state.legendPos.x;
+  const ly = state.legendPos.y;
+  const rowH = 28;
+  const titleOffset = 28;       // space between LEGEND title and first row
+  const titleTopPad = 18;       // space between box top and title baseline
+  const padX = 14, padY = 16;   // bottom padding inside box
+
+  // Compute width based on longest text
+  let maxTextWidth = 60;
+  visible.forEach(e => {
+    const w = e.text.length * 8.5 + 40;
+    if (w > maxTextWidth) maxTextWidth = w;
+  });
+  const boxW = maxTextWidth + 36;
+  const boxH = rowH * visible.length + titleOffset + padY;
+
+  // Background — extend above ly to make room for title with breathing room
+  const bg = document.createElementNS(SVG_NS, 'rect');
+  bg.setAttribute('x', lx - padX);
+  bg.setAttribute('y', ly - titleTopPad - titleOffset);
+  bg.setAttribute('width', boxW);
+  bg.setAttribute('height', boxH + titleTopPad);
+  bg.setAttribute('fill', state.legendBgColor || state.paperColor || '#f4ecd6');
+  bg.setAttribute('opacity', state.legendBgOpacity ?? 0.92);
+  bg.setAttribute('stroke', '#6e6862');
+  bg.setAttribute('stroke-width', '0.6');
+  legendG.appendChild(bg);
+
+  // Title — positioned at top of box with proper padding
+  const lt = document.createElementNS(SVG_NS, 'text');
+  lt.setAttribute('x', lx);
+  lt.setAttribute('y', ly - titleOffset);
+  lt.setAttribute('font-family', 'JetBrains Mono, monospace');
+  lt.setAttribute('font-size', '10');
+  lt.setAttribute('letter-spacing', '2.5');
+  lt.setAttribute('fill', '#6e6862');
+  lt.textContent = 'LEGEND';
+  legendG.appendChild(lt);
+
+  visible.forEach((entry, idx) => {
+    const cy = ly + idx * rowH + 8;
+    const circle = document.createElementNS(SVG_NS, 'circle');
+    circle.setAttribute('cx', lx + 12);
+    circle.setAttribute('cy', cy);
+    circle.setAttribute('r', 11);
+    circle.setAttribute('fill', state.paperColor || '#f4ecd6');
+    circle.setAttribute('stroke', '#15140f');
+    circle.setAttribute('stroke-width', '1');
+    legendG.appendChild(circle);
+
+    const sym = document.createElementNS(SVG_NS, 'text');
+    sym.setAttribute('x', lx + 12);
+    sym.setAttribute('y', cy + 4);
+    sym.setAttribute('text-anchor', 'middle');
+    sym.setAttribute('font-family', 'EB Garamond, serif');
+    sym.setAttribute('font-size', '13');
+    sym.setAttribute('font-style', 'italic');
+    sym.setAttribute('fill', '#15140f');
+    sym.textContent = entry.label;
+    legendG.appendChild(sym);
+
+    const txt = document.createElementNS(SVG_NS, 'text');
+    txt.setAttribute('x', lx + 32);
+    txt.setAttribute('y', cy + 5);
+    txt.setAttribute('font-family', 'EB Garamond, serif');
+    txt.setAttribute('font-size', '15');
+    txt.setAttribute('font-style', 'italic');
+    txt.setAttribute('fill', '#15140f');
+    txt.textContent = entry.text;
+    legendG.appendChild(txt);
+  });
+
+  // Append at the end so it sits on top of everything
+  svgEl.appendChild(legendG);
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// ---- Element hit testing & drag helpers ----
+function findElementAt(p) {
+  // Search annotations first (top), then traces, then regions (bottom)
+  // Use a generous hit radius
+  const hitR2 = 18 * 18;
+  // Annotations: stamps (point) and labels (anchor or text bbox)
+  for (let i = state.elements.annotations.length - 1; i >= 0; i--) {
+    const el = state.elements.annotations[i];
+    if (el.kind === 'stamp') {
+      if (distSq(p, { x: el.x, y: el.y }) < hitR2 * (el.scale ?? 1) * (el.scale ?? 1)) return el;
+    } else if (el.kind === 'label') {
+      // Check anchor dot or text position
+      if (distSq(p, { x: el.x, y: el.y }) < hitR2) return el;
+      if (el.tx !== undefined && distSq(p, { x: el.tx, y: el.ty }) < hitR2 * 4) return el;
+    }
+  }
+  // Traces: check each polyline's points
+  for (let i = state.elements.traces.length - 1; i >= 0; i--) {
+    const el = state.elements.traces[i];
+    for (const pt of el.points) {
+      if (distSq(p, pt) < hitR2) return el;
+    }
+  }
+  // Regions: check if point is inside polygon (or near outline)
+  for (let i = state.elements.regions.length - 1; i >= 0; i--) {
+    const el = state.elements.regions[i];
+    if (pointInPolygon(p, el.points)) return el;
+  }
+  return null;
+}
+
+function pointInPolygon(p, points) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const xi = points[i].x, yi = points[i].y;
+    const xj = points[j].x, yj = points[j].y;
+    if (((yi > p.y) !== (yj > p.y)) &&
+        (p.x < (xj - xi) * (p.y - yi) / (yj - yi) + xi)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function computeDragOffset(el, p) {
+  // Returns the offset between cursor and the "anchor point" of the element
+  if (el.kind === 'stamp') return { x: el.x - p.x, y: el.y - p.y };
+  if (el.kind === 'label') return { x: el.x - p.x, y: el.y - p.y };
+  // For traces and regions, use first point as anchor
+  if (el.points && el.points.length > 0) {
+    return { x: el.points[0].x - p.x, y: el.points[0].y - p.y };
+  }
+  return { x: 0, y: 0 };
+}
+
+function moveElement(el, p, offset) {
+  // Move the element so that its anchor sits at p + offset
+  const newAnchorX = p.x + offset.x;
+  const newAnchorY = p.y + offset.y;
+  if (el.kind === 'stamp' || (el.kind === 'label' && el.labelType === 'caption')) {
+    const dx = newAnchorX - el.x;
+    const dy = newAnchorY - el.y;
+    el.x = newAnchorX;
+    el.y = newAnchorY;
+    if (el.kind === 'label' && el.tx !== undefined) {
+      el.tx += dx; el.ty += dy;
+    }
+  } else if (el.kind === 'label' && el.labelType === 'anchor') {
+    const dx = newAnchorX - el.x;
+    const dy = newAnchorY - el.y;
+    el.x = newAnchorX;
+    el.y = newAnchorY;
+    el.tx += dx; el.ty += dy;
+  } else if (el.points) {
+    // Translate all points by the delta
+    const oldAnchor = el.points[0];
+    const dx = newAnchorX - oldAnchor.x;
+    const dy = newAnchorY - oldAnchor.y;
+    el.points = el.points.map(pt => ({ x: pt.x + dx, y: pt.y + dy }));
+  }
+  // Re-render this single element
+  if (el._node && el._node.parentNode) {
+    el._node.parentNode.removeChild(el._node);
+  }
+  renderElement(el);
+  // Re-mark as selected
+  if (el._node) el._node.classList.add('selected');
+}
+
+function onPointerMove(e) {
+  if (!state.isDrawing) return;
+  const p = getSvgPoint(e);
+
+  // Select-mode drag
+  if (state.mode === 'select' && state._dragMode === 'move' && state.selected) {
+    moveElement(state.selected, p, state._dragOffset);
+    return;
+  }
+  if (state.mode === 'select' && state._dragMode === 'legend') {
+    state.legendPos = {
+      x: Math.max(8, Math.min(STAGE_W - 100, p.x + state._dragOffset.x)),
+      y: Math.max(40, Math.min(STAGE_H - 20, p.y + state._dragOffset.y)),
+    };
+    renderLegendOnCanvas();
+    return;
+  }
+
+  if (state.mode === 'draw' || (state.mode === 'region' && state.regionTool === 'lasso')) {
+    state.drawingPoints.push(p);
+    renderDrawingPreview();
+  } else if (state.mode === 'label' && state.labelType === 'anchor') {
+    state.drawingPoints[1] = p;
+    renderLabelLinePreview();
+  } else if (state.mode === 'stamp' && state._stampPaintLast) {
+    // Update held position so accumulation drips at the cursor
+    state._stampHoldPos = p;
+
+    // Paint stamps along the drag path, spaced by stamp size
+    const last = state._stampPaintLast;
+    const dx = p.x - last.x, dy = p.y - last.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    const scale = state.stampSize;
+    const spacing = Math.max(8, 24 * scale * state.stampSpacing);
+    if (dist >= spacing) {
+      const steps = Math.floor(dist / spacing);
+      for (let i = 1; i <= steps; i++) {
+        const t = (i * spacing) / dist;
+        const sx = last.x + dx * t;
+        const sy = last.y + dy * t;
+        addElement({
+          kind: 'stamp',
+          layer: 'annotations',
+          stamp: state.stamp,
+          x: sx, y: sy,
+          scale,
+        color: state.inkColor,
+        }, { skipSnapshot: true });
+      }
+      const nt = (steps * spacing) / dist;
+      state._stampPaintLast = {
+        x: last.x + dx * nt,
+        y: last.y + dy * nt,
+      };
+    }
+  }
+}
+
+function onPointerUp(e) {
+  if (!state.isDrawing) return;
+  state.isDrawing = false;
+
+  // Select-mode drag end
+  if (state.mode === 'select' && (state._dragMode === 'move' || state._dragMode === 'legend')) {
+    state._dragMode = null;
+    state._dragOffset = null;
+    saveSnapshot();
+    return;
+  }
+
+  const points = state.drawingPoints;
+  previewG.innerHTML = '';
+
+  // Stamp paint: save one snapshot for the whole paint stroke and clean up
+  if (state.mode === 'stamp' && state.dragStart) {
+    state.dragStart = null;
+    state._stampPaintLast = null;
+    state._stampHoldPos = null;
+    if (state._stampHoldTimer) {
+      clearInterval(state._stampHoldTimer);
+      state._stampHoldTimer = null;
+    }
+    state.drawingPoints = [];
+    saveSnapshot();
+    renderPanel();
+    return;
+  }
+
+  if (points.length < 2) {
+    state.drawingPoints = [];
+    return;
+  }
+
+  if (state.mode === 'draw') {
+    let pts = simplify(points, 1.5);
+    if (state.brush === 'drift') {
+      pts = tremor(pts, state.tremor * 1.5 + 1);
+    } else if (state.tremor > 0) {
+      pts = tremor(pts, state.tremor * 0.6);
+    }
+
+    if (state.brush === 'erase') {
+      // Find traces under these points and remove them — simplified: hit test
+      eraseAt(points);
+      saveSnapshot();
+      renderPanel();
+    } else if (state.brush === 'arrow') {
+      addElement({
+        kind: 'arrow',
+        layer: 'traces',
+        points: pts,
+        stroke: state.stroke,
+        brush: 'arrow',
+        color: state.inkColor,
+      });
+    } else {
+      addElement({
+        kind: 'trace',
+        layer: 'traces',
+        points: pts,
+        stroke: state.stroke,
+        brush: state.brush,
+        color: state.inkColor,
+      });
+    }
+  }
+  else if (state.mode === 'region' && state.regionTool === 'lasso') {
+    let pts = simplify(points, 2);
+    if (state.tremor > 0) pts = tremor(pts, state.tremor * 0.4);
+    if (pts.length >= 3) {
+      commitRegion(pts, false);
+    }
+  }
+  else if (state.mode === 'label' && state.labelType === 'anchor') {
+    state.pendingLabelPos = {
+      x: points[0].x, y: points[0].y,
+      tx: points[1].x, ty: points[1].y,
+      type: 'anchor',
+    };
+    // Convert SVG coords back to client coords for input position
+    const pt = svgEl.createSVGPoint();
+    pt.x = points[1].x; pt.y = points[1].y;
+    const screenPt = pt.matrixTransform(svgEl.getScreenCTM());
+    showLabelInput(screenPt.x, screenPt.y);
+  }
+
+  state.drawingPoints = [];
+}
+
+function commitRegion(points, isPolygon) {
+  // Compute outline dasharray based on style
+  let outlineDash = null;
+  if (state.outlineStyle === 'dashed') outlineDash = `${state.outlineWidth * 4} ${state.outlineWidth * 3}`;
+  else if (state.outlineStyle === 'dotted') outlineDash = `${state.outlineWidth * 0.5} ${state.outlineWidth * 2.5}`;
+
+  addElement({
+    kind: 'region',
+    layer: 'regions',
+    points,
+    isPolygon,
+    fill: state.fill,
+    fillOpacity: state.fillOpacity,
+    texture: state.texture,
+    density: state.density,
+    wash: state.wash !== '#f4ecd6' ? state.wash : null,
+    washOpacity: state.washOpacity,
+    outline: state.inkColor,
+    outlineWidth: state.outlineWidth,
+    outlineDash,
+    outlineStyle: state.outlineStyle,
+    closed: true,
+  });
+}
+
+function renderDrawingPreview() {
+  previewG.innerHTML = '';
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', pointsToSmoothPath(state.drawingPoints));
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', state.mode === 'region' ? '#d97a3a' : '#15140f');
+  path.setAttribute('stroke-width', state.mode === 'region' ? 1 : state.stroke);
+  path.setAttribute('stroke-dasharray', state.mode === 'region' ? '3 2' : '');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  path.setAttribute('opacity', '0.7');
+  previewG.appendChild(path);
+}
+
+function renderLabelLinePreview() {
+  previewG.innerHTML = '';
+  const p1 = state.drawingPoints[0], p2 = state.drawingPoints[1];
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', p1.x); dot.setAttribute('cy', p1.y);
+  dot.setAttribute('r', 2.5); dot.setAttribute('fill', '#15140f');
+  previewG.appendChild(dot);
+  const line = document.createElementNS(SVG_NS, 'line');
+  line.setAttribute('x1', p1.x); line.setAttribute('y1', p1.y);
+  line.setAttribute('x2', p2.x); line.setAttribute('y2', p2.y);
+  line.setAttribute('stroke', '#15140f');
+  line.setAttribute('stroke-width', 0.7);
+  previewG.appendChild(line);
+}
+
+function renderPolygonPreview() {
+  previewG.innerHTML = '';
+  const pts = state.polygonPoints;
+  if (pts.length === 0) return;
+  // Lines between points
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', pointsToPath(pts));
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', '#d97a3a');
+  path.setAttribute('stroke-width', 1);
+  path.setAttribute('stroke-dasharray', '3 2');
+  previewG.appendChild(path);
+  // Vertex dots
+  pts.forEach(p => {
+    const dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y);
+    dot.setAttribute('r', 3);
+    dot.setAttribute('fill', '#d97a3a');
+    previewG.appendChild(dot);
+  });
+}
+
+function renderStampPreview() {
+  previewG.innerHTML = '';
+  if (!state.dragStart || state.drawingPoints.length < 2) return;
+  const center = state.dragStart;
+  const p2 = state.drawingPoints[1];
+  const dx = p2.x - center.x, dy = p2.y - center.y;
+  const dragDist = Math.sqrt(dx*dx + dy*dy);
+  const scale = dragDist > 12 ? Math.max(0.4, dragDist / 14) : (1 + (state.stroke - 1.5) * 0.1);
+
+  // Render a ghost of the stamp at the drag size
+  const stamp = stamps[state.stamp];
+  if (!stamp) return;
+  const g = document.createElementNS(SVG_NS, 'g');
+  g.setAttribute('transform', `translate(${center.x.toFixed(1)} ${center.y.toFixed(1)}) scale(${scale.toFixed(2)})`);
+  g.setAttribute('opacity', '0.5');
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<svg xmlns="${SVG_NS}">${stamp.render()}</svg>`, 'image/svg+xml');
+  const parsed = doc.documentElement;
+  while (parsed.firstChild) g.appendChild(parsed.firstChild);
+  previewG.appendChild(g);
+
+  // Drag radius indicator
+  const ring = document.createElementNS(SVG_NS, 'circle');
+  ring.setAttribute('cx', center.x);
+  ring.setAttribute('cy', center.y);
+  ring.setAttribute('r', dragDist);
+  ring.setAttribute('fill', 'none');
+  ring.setAttribute('stroke', '#d97a3a');
+  ring.setAttribute('stroke-width', '0.8');
+  ring.setAttribute('stroke-dasharray', '3 2');
+  previewG.appendChild(ring);
+}
+
+function renderPolyarrowPreview() {
+  previewG.innerHTML = '';
+  const pts = state.polygonPoints;
+  if (pts.length === 0) return;
+  // Solid line between points (committed style)
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', pointsToPath(pts));
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', '#15140f');
+  path.setAttribute('stroke-width', state.stroke);
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  path.setAttribute('opacity', '0.5');
+  previewG.appendChild(path);
+  // Vertex dots in selected color
+  pts.forEach((p, i) => {
+    const dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y);
+    dot.setAttribute('r', 3);
+    dot.setAttribute('fill', '#d97a3a');
+    previewG.appendChild(dot);
+  });
+  // Hint text
+  if (pts.length >= 2) {
+    const last = pts[pts.length - 1];
+    const text = document.createElementNS(SVG_NS, 'text');
+    text.setAttribute('x', last.x + 8);
+    text.setAttribute('y', last.y - 8);
+    text.setAttribute('font-family', 'JetBrains Mono, monospace');
+    text.setAttribute('font-size', '10');
+    text.setAttribute('fill', '#d97a3a');
+    text.textContent = 'double-click to finish';
+    previewG.appendChild(text);
+  }
+}
+
+function eraseAt(points) {
+  // Remove traces where any point is within stroke radius
+  const radius = state.stroke * 8;
+  const r2 = radius * radius;
+  const isNear = (p, target) => {
+    for (let i = 0; i < target.points.length; i++) {
+      const dx = p.x - target.points[i].x;
+      const dy = p.y - target.points[i].y;
+      if (dx*dx + dy*dy < r2) return true;
+    }
+    return false;
+  };
+  const before = state.elements.traces.length;
+  state.elements.traces = state.elements.traces.filter(t => {
+    return !points.some(p => isNear(p, t));
+  });
+  if (state.elements.traces.length !== before) {
+    rerenderAllElements();
+  }
+}
+
+// ============================================================================
+// LABEL INPUT
+// ============================================================================
+const labelInput = document.getElementById('label-input');
+
+function showLabelInput(clientX, clientY) {
+  labelInput.style.display = 'block';
+  labelInput.style.left = (clientX + 8) + 'px';
+  labelInput.style.top = (clientY - 10) + 'px';
+  labelInput.value = '';
+  setTimeout(() => labelInput.focus(), 10);
+}
+
+function hideLabelInput() {
+  labelInput.style.display = 'none';
+  state.pendingLabelPos = null;
+}
+
+labelInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') commitLabel();
+  if (e.key === 'Escape') hideLabelInput();
+});
+
+labelInput.addEventListener('blur', () => {
+  if (labelInput.value.trim() !== '') commitLabel();
+  else hideLabelInput();
+});
+
+function commitLabel() {
+  const text = labelInput.value.trim();
+  // Capture the position BEFORE hiding the input (which clears pendingLabelPos)
+  const pos = state.pendingLabelPos;
+  hideLabelInput();
+  if (!text || !pos) return;
+
+  const boxProps = state.labelBox ? {
+    box: true,
+    boxColor: state.labelBoxColor,
+    boxOpacity: state.labelBoxOpacity,
+  } : { box: false };
+
+  const styleProps = {
+    style: state.labelStyle,
+    size: state.labelSize,
+  };
+
+  if (pos.type === 'anchor') {
+    addElement({
+      kind: 'label',
+      layer: 'annotations',
+      labelType: 'anchor',
+      x: pos.x, y: pos.y,
+      tx: pos.tx, ty: pos.ty,
+      text,
+      ...boxProps,
+      ...styleProps,
+      color: state.inkColor,
+    });
+  } else {
+    addElement({
+      kind: 'label',
+      layer: 'annotations',
+      labelType: 'caption',
+      x: pos.x, y: pos.y,
+      text,
+      ...boxProps,
+      ...styleProps,
+      color: state.inkColor,
+    });
+  }
+}
+
+// ============================================================================
+// PHOTO
+// ============================================================================
+function loadPhoto(src) {
+  state.photoUrl = src;
+  photoBgEl.style.backgroundImage = `url("${src}")`;
+  photoBgEl.style.opacity = state.photoOpacity;
+}
+
+document.getElementById('photo-input').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => loadPhoto(ev.target.result);
+  reader.readAsDataURL(file);
+});
+
+document.getElementById('load-photo').addEventListener('click', () => {
+  document.getElementById('photo-input').click();
+});
+
+document.getElementById('remove-photo').addEventListener('click', () => {
+  state.photoUrl = null;
+  photoBgEl.style.backgroundImage = '';
+});
+
+// Drag and drop
+stageEl.addEventListener('dragover', (e) => { e.preventDefault(); });
+stageEl.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) {
+    const reader = new FileReader();
+    reader.onload = (ev) => loadPhoto(ev.target.result);
+    reader.readAsDataURL(file);
+  }
+});
+
+// ============================================================================
+// EXPORT
+// ============================================================================
+function buildExportSVG(opts = {}) {
+  // Deep clone the live SVG, strip the preview layer, and ensure attributes
+  // and namespace declarations are correct for standalone rendering.
+  const clone = svgEl.cloneNode(true);
+  const preview = clone.querySelector('#preview-layer');
+  if (preview) preview.remove();
+
+  // Ensure namespace and viewBox/dimensions
+  clone.setAttribute('xmlns', SVG_NS);
+  clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+  clone.setAttribute('viewBox', `0 0 ${STAGE_W} ${STAGE_H}`);
+  clone.setAttribute('width', STAGE_W);
+  clone.setAttribute('height', STAGE_H);
+
+  if (!opts.noBackground) {
+    // Add paper background as the first child of the SVG
+    const bg = document.createElementNS(SVG_NS, 'rect');
+    bg.setAttribute('x', '0'); bg.setAttribute('y', '0');
+    bg.setAttribute('width', STAGE_W); bg.setAttribute('height', STAGE_H);
+    bg.setAttribute('fill', state.paperColor || '#f4ecd6');
+    clone.insertBefore(bg, clone.firstChild);
+
+    // Photo embedded into SVG (only for SVG export — PNG draws it separately)
+    if (state.photoUrl && !opts.noPhoto) {
+      const photoEl = document.createElementNS(SVG_NS, 'image');
+      photoEl.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', state.photoUrl);
+      photoEl.setAttribute('href', state.photoUrl);
+      photoEl.setAttribute('x', '0');
+      photoEl.setAttribute('y', '0');
+      photoEl.setAttribute('width', STAGE_W);
+      photoEl.setAttribute('height', STAGE_H);
+      photoEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      photoEl.setAttribute('opacity', state.photoOpacity);
+      bg.parentNode.insertBefore(photoEl, bg.nextSibling);
+    }
+  }
+
+  // Title and "Diagrammatic study" header in the corner
+  const titleEl = document.getElementById('diagram-title');
+  const titleText = titleEl ? titleEl.textContent.trim() : '';
+  const headerG = document.createElementNS(SVG_NS, 'g');
+  headerG.setAttribute('id', 'export-header');
+
+  const subtitle = document.createElementNS(SVG_NS, 'text');
+  subtitle.setAttribute('x', STAGE_W - 28);
+  subtitle.setAttribute('y', 38);
+  subtitle.setAttribute('text-anchor', 'end');
+  subtitle.setAttribute('font-family', 'JetBrains Mono, monospace');
+  subtitle.setAttribute('font-size', '13');
+  subtitle.setAttribute('letter-spacing', '2.5');
+  subtitle.setAttribute('fill', '#6e6862');
+  subtitle.textContent = 'DIAGRAMMATIC STUDY';
+  headerG.appendChild(subtitle);
+
+  if (titleText) {
+    const title = document.createElementNS(SVG_NS, 'text');
+    title.setAttribute('x', STAGE_W - 28);
+    title.setAttribute('y', 64);
+    title.setAttribute('text-anchor', 'end');
+    title.setAttribute('font-family', 'EB Garamond, serif');
+    title.setAttribute('font-size', '22');
+    title.setAttribute('font-style', 'italic');
+    title.setAttribute('fill', '#15140f');
+    title.textContent = titleText;
+    headerG.appendChild(title);
+  }
+
+  // Legend now lives in the live SVG (rendered by renderLegendOnCanvas) so it's
+  // automatically included in the cloned export — no separate rendering needed.
+
+  clone.appendChild(headerG);
+
+  // Inline a font-face for EB Garamond — but only for SVG export
+  // The PNG path can't load external fonts via @import in img sources,
+  // so skip this when noFontImport is set.
+  if (!opts.noFontImport) {
+    const style = document.createElementNS(SVG_NS, 'style');
+    style.textContent = `
+      @import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital@0;1&family=JetBrains+Mono&display=swap');
+      text { font-family: 'EB Garamond', Georgia, serif; }
+    `;
+    clone.insertBefore(style, clone.firstChild);
+  }
+
+  return clone;
+}
+
+function exportSVG() {
+  try {
+    const clone = buildExportSVG();
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = 'diagram.svg';
+    link.href = url;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (err) {
+    console.error('SVG export failed:', err);
+    alert('SVG export failed: ' + err.message);
+  }
+}
+
+function exportPNG(scale = 1) {
+  console.log('[PNG export] Starting, scale:', scale);
+  try {
+    const exportW = Math.floor(STAGE_W * scale);
+    const exportH = Math.floor(STAGE_H * scale);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = exportW;
+    canvas.height = exportH;
+    const ctx = canvas.getContext('2d');
+
+    // Step 1: paper background
+    ctx.fillStyle = state.paperColor || '#f4ecd6';
+    ctx.fillRect(0, 0, exportW, exportH);
+    console.log('[PNG export] Step 1: paper drawn');
+
+    // Step 2 (if photo): draw the photo
+    const drawPhotoThenSVG = (afterPhotoCallback) => {
+      if (!state.photoUrl) {
+        console.log('[PNG export] No photo, skipping to step 3');
+        afterPhotoCallback();
+        return;
+      }
+      const pImg = new Image();
+      pImg.onload = () => {
+        console.log('[PNG export] Photo loaded:', pImg.width, 'x', pImg.height);
+        ctx.globalAlpha = state.photoOpacity;
+        const ratio = Math.min(STAGE_W / pImg.width, STAGE_H / pImg.height);
+        const w = pImg.width * ratio * scale;
+        const h = pImg.height * ratio * scale;
+        const x = (exportW - w) / 2;
+        const y = (exportH - h) / 2;
+        ctx.drawImage(pImg, x, y, w, h);
+        ctx.globalAlpha = 1;
+        console.log('[PNG export] Step 2: photo drawn');
+        afterPhotoCallback();
+      };
+      pImg.onerror = () => {
+        console.warn('[PNG export] Photo failed to load; continuing without');
+        afterPhotoCallback();
+      };
+      pImg.src = state.photoUrl;
+    };
+
+    drawPhotoThenSVG(() => {
+      // Step 3: build SVG WITHOUT the photo and WITHOUT background
+      const clone = buildExportSVG({ noBackground: true, noFontImport: true, noPhoto: true });
+
+      // Belt-and-suspenders: explicitly strip any image elements from the clone
+      // (in case the photo is embedded somewhere else)
+      const images = clone.querySelectorAll('image');
+      images.forEach(img => img.remove());
+      console.log('[PNG export] Stripped', images.length, 'image elements from SVG');
+
+      const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+      console.log('[PNG export] Serialized SVG, length:', xml.length, 'bytes');
+
+      const dataUrlSvg = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+      console.log('[PNG export] Data URL length:', dataUrlSvg.length);
+
+      const sImg = new Image();
+      sImg.onload = () => {
+        console.log('[PNG export] SVG rendered to image:', sImg.width, 'x', sImg.height);
+        try {
+          ctx.drawImage(sImg, 0, 0, exportW, exportH);
+          console.log('[PNG export] Step 3: SVG drawn on canvas');
+        } catch (err) {
+          console.error('[PNG export] drawImage failed:', err);
+          alert('PNG export failed at drawImage: ' + err.message);
+          return;
+        }
+        try {
+          const dataUrl = canvas.toDataURL('image/png');
+          console.log('[PNG export] toDataURL succeeded, length:', dataUrl.length);
+          const link = document.createElement('a');
+          link.download = `diagram${scale > 1 ? '-' + scale + 'x' : ''}.png`;
+          link.href = dataUrl;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          console.log('[PNG export] Download triggered');
+        } catch (e) {
+          console.error('[PNG export] toDataURL failed:', e);
+          alert('PNG export failed at canvas-to-PNG conversion. Likely cause: the canvas was tainted by cross-origin content. Check console for details.');
+        }
+      };
+      sImg.onerror = (e) => {
+        console.error('[PNG export] SVG-to-image render failed:', e);
+        console.error('[PNG export] First 500 chars of XML:', xml.substring(0, 500));
+        alert('PNG export failed: the SVG could not be rendered as an image. Check the browser console — the first 500 chars of the SVG are logged there.');
+      };
+      sImg.src = dataUrlSvg;
+    });
+  } catch (err) {
+    console.error('[PNG export] Top-level error:', err);
+    alert('PNG export failed: ' + err.message);
+  }
+}
+
+document.getElementById('export-svg').addEventListener('click', exportSVG);
+document.getElementById('export-png').addEventListener('click', () => exportPNG(1));
+const exportLargeBtn = document.getElementById('export-png-large');
+if (exportLargeBtn) exportLargeBtn.addEventListener('click', () => exportPNG(3));
+const exportHugeBtn = document.getElementById('export-png-huge');
+if (exportHugeBtn) exportHugeBtn.addEventListener('click', () => exportPNG(6));
+
+// ============================================================================
+// STATUS
+// ============================================================================
+function updateStatus() {
+  const s = document.getElementById('status');
+  let msg = '';
+  if (state.mode === 'draw') msg = `Draw — ${state.brush}`;
+  else if (state.mode === 'region') msg = `Region — ${state.regionTool} ${state.texture ? '/ ' + textures[state.texture].label : ''}`;
+  else if (state.mode === 'stamp') msg = `Stamp — ${stamps[state.stamp].label}`;
+  else if (state.mode === 'label') msg = `Label — ${state.labelType}`;
+  document.getElementById('status').textContent = msg;
+}
+
+// ============================================================================
+// EVENTS
+// ============================================================================
+svgEl.addEventListener('pointerdown', onPointerDown);
+window.addEventListener('pointermove', onPointerMove);
+window.addEventListener('pointerup', onPointerUp);
+window.addEventListener('pointercancel', onPointerUp);
+
+// Sliders
+const strokeSlider = document.getElementById('stroke');
+strokeSlider.addEventListener('input', () => {
+  state.stroke = parseFloat(strokeSlider.value);
+  document.getElementById('stroke-val').textContent = state.stroke;
+});
+const tremorSlider = document.getElementById('tremor');
+tremorSlider.addEventListener('input', () => {
+  state.tremor = parseFloat(tremorSlider.value);
+  document.getElementById('tremor-val').textContent = state.tremor;
+});
+const densitySlider = document.getElementById('density');
+densitySlider.addEventListener('input', () => {
+  state.density = parseFloat(densitySlider.value);
+  document.getElementById('density-val').textContent = state.density.toFixed(1);
+});
+const photoOp = document.getElementById('photo-opacity');
+photoOp.addEventListener('input', () => {
+  state.photoOpacity = parseInt(photoOp.value) / 100;
+  document.getElementById('photo-op-val').textContent = photoOp.value + '%';
+  photoBgEl.style.opacity = state.photoOpacity;
+});
+const washOp = document.getElementById('wash-opacity');
+washOp.addEventListener('input', () => {
+  state.washOpacity = parseInt(washOp.value) / 100;
+  document.getElementById('wash-op-val').textContent = washOp.value + '%';
+});
+
+// Buttons
+document.getElementById('undo-btn').addEventListener('click', undo);
+document.getElementById('delete-selected').addEventListener('click', deleteSelected);
+document.getElementById('clear-layer').addEventListener('click', () => {
+  if (!layerMeta[state.activeLayer].editable) return;
+  if (confirm(`Clear all ${layerMeta[state.activeLayer].name.toLowerCase()}?`)) {
+    state.elements[state.activeLayer] = [];
+    rerenderAllElements();
+    saveSnapshot();
+    renderPanel();
+  }
+});
+
+// Keyboard
+window.addEventListener('keydown', (e) => {
+  if (e.target.id === 'label-input') return;
+  if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
+    e.preventDefault();
+    undo();
+  }
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (state.selected) {
+      e.preventDefault();
+      deleteSelected();
+    }
+  }
+  if (e.key === 'Escape') {
+    state.polygonPoints = [];
+    previewG.innerHTML = '';
+    clearSelection();
+  }
+});
+
+// ============================================================================
+// TRACE GENERATION — turns the loaded photo into vector trace elements
+// ============================================================================
+
+function generateTraceFromPhoto() {
+  if (!state.photoUrl) {
+    alert('Load a photo first.');
+    return;
+  }
+
+  const sensitivity = parseInt(document.getElementById('trace-sensitivity').value);
+  const detail = parseFloat(document.getElementById('trace-detail').value);
+
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    // Compute display rect: how the photo fits inside the stage with background-size: contain
+    const ratio = Math.min(STAGE_W / img.width, STAGE_H / img.height);
+    const dispW = img.width * ratio;
+    const dispH = img.height * ratio;
+    const offsetX = (STAGE_W - dispW) / 2;
+    const offsetY = (STAGE_H - dispH) / 2;
+
+    // Process image at moderate resolution
+    const MAX_DIM = 900;
+    const procScale = Math.min(1, MAX_DIM / Math.max(img.width, img.height));
+    const pW = Math.floor(img.width * procScale);
+    const pH = Math.floor(img.height * procScale);
+
+    const tmp = document.createElement('canvas');
+    tmp.width = pW; tmp.height = pH;
+    const tctx = tmp.getContext('2d');
+    tctx.drawImage(img, 0, 0, pW, pH);
+
+    let imgData;
+    try { imgData = tctx.getImageData(0, 0, pW, pH); }
+    catch (err) {
+      alert('Could not read image pixels.');
+      return;
+    }
+    const data = imgData.data;
+
+    // Grayscale
+    const gray = new Float32Array(pW * pH);
+    for (let i = 0; i < pW * pH; i++) {
+      gray[i] = 0.299*data[i*4] + 0.587*data[i*4+1] + 0.114*data[i*4+2];
+    }
+
+    // Box blur
+    const blurred = new Float32Array(pW * pH);
+    for (let y = 0; y < pH; y++) {
+      for (let x = 0; x < pW; x++) {
+        let s = 0, n = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const ny = y + dy, nx = x + dx;
+            if (ny >= 0 && ny < pH && nx >= 0 && nx < pW) {
+              s += gray[ny*pW + nx];
+              n++;
+            }
+          }
+        }
+        blurred[y*pW + x] = s / n;
+      }
+    }
+
+    // Sobel
+    const mags = new Float32Array(pW * pH);
+    let maxMag = 0;
+    for (let y = 1; y < pH-1; y++) {
+      for (let x = 1; x < pW-1; x++) {
+        const tl = blurred[(y-1)*pW + (x-1)];
+        const t  = blurred[(y-1)*pW + x];
+        const tr = blurred[(y-1)*pW + (x+1)];
+        const l  = blurred[y*pW + (x-1)];
+        const r  = blurred[y*pW + (x+1)];
+        const bl = blurred[(y+1)*pW + (x-1)];
+        const bb = blurred[(y+1)*pW + x];
+        const br = blurred[(y+1)*pW + (x+1)];
+        const gx = -tl - 2*l - bl + tr + 2*r + br;
+        const gy = -tl - 2*t - tr + bl + 2*bb + br;
+        const mag = Math.sqrt(gx*gx + gy*gy);
+        mags[y*pW + x] = mag;
+        if (mag > maxMag) maxMag = mag;
+      }
+    }
+
+    if (maxMag < 1) { console.warn('No edges detected'); return; }
+
+    // Binarize with band selection — each band picks edges in a specific magnitude range
+    // Using sensitivity as the base threshold; bands further restrict to a slice of the range.
+    const baseThresh = maxMag * (sensitivity / 100);
+    let lowThresh, highThresh;
+    if (state.edgeBand === 'strong') {
+      // Strong: only edges well above the base threshold
+      lowThresh = maxMag * 0.35;
+      highThresh = maxMag + 1;
+    } else if (state.edgeBand === 'faint') {
+      // Faint: edges between a low threshold and the strong threshold
+      lowThresh = maxMag * 0.05;
+      highThresh = maxMag * 0.18;
+    } else {
+      // All: everything above the user's sensitivity threshold
+      lowThresh = baseThresh;
+      highThresh = maxMag + 1;
+    }
+
+    const edges = new Uint8Array(pW * pH);
+    for (let i = 0; i < pW * pH; i++) {
+      edges[i] = (mags[i] > lowThresh && mags[i] <= highThresh) ? 1 : 0;
+    }
+
+    // Non-maximum suppression / thinning (Zhang-Suen-style simplified)
+    // Iteratively remove pixels that have 8-connected neighbors but aren't endpoints.
+    // Only remove pixels with > 6 neighbors (preserve shape better than > 5)
+    const thinned = new Uint8Array(edges);
+    let changed = true;
+    let passes = 0;
+    while (changed && passes < 2) {
+      changed = false;
+      const next = new Uint8Array(thinned);
+      for (let y = 1; y < pH-1; y++) {
+        for (let x = 1; x < pW-1; x++) {
+          if (thinned[y*pW + x] !== 1) continue;
+          let n = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              if (thinned[(y+dy)*pW + (x+dx)]) n++;
+            }
+          }
+          if (n > 6) { next[y*pW + x] = 0; changed = true; }
+        }
+      }
+      thinned.set(next);
+      passes++;
+    }
+
+    // Trace contours: walk connected edge pixels into polylines
+    const visited = new Uint8Array(pW * pH);
+    const polylines = [];
+    const dirs = [
+      [-1, -1], [0, -1], [1, -1],
+      [-1, 0],           [1, 0],
+      [-1, 1],  [0, 1],  [1, 1],
+    ];
+
+    function neighbors(x, y) {
+      const result = [];
+      for (const [dx, dy] of dirs) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || nx >= pW || ny < 0 || ny >= pH) continue;
+        if (thinned[ny*pW + nx] && !visited[ny*pW + nx]) {
+          result.push({ x: nx, y: ny });
+        }
+      }
+      return result;
+    }
+
+    function tracePolyline(startX, startY) {
+      const line = [{ x: startX, y: startY }];
+      visited[startY*pW + startX] = 1;
+      let cx = startX, cy = startY;
+      while (true) {
+        const ns = neighbors(cx, cy);
+        if (ns.length === 0) break;
+        // Pick neighbor closest to direction of travel
+        const next = ns[0];
+        line.push({ x: next.x, y: next.y });
+        visited[next.y*pW + next.x] = 1;
+        cx = next.x; cy = next.y;
+      }
+      return line;
+    }
+
+    // Find endpoints first (pixels with only 1 neighbor) and start there for cleaner contours
+    function countNeighbors(x, y) {
+      let n = 0;
+      for (const [dx, dy] of dirs) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || nx >= pW || ny < 0 || ny >= pH) continue;
+        if (thinned[ny*pW + nx]) n++;
+      }
+      return n;
+    }
+
+    // First pass: trace from endpoints
+    for (let y = 1; y < pH-1; y++) {
+      for (let x = 1; x < pW-1; x++) {
+        if (thinned[y*pW + x] && !visited[y*pW + x] && countNeighbors(x, y) === 1) {
+          const line = tracePolyline(x, y);
+          if (line.length >= Math.floor(detail * 3)) polylines.push(line);
+        }
+      }
+    }
+
+    // Second pass: trace remaining (loops, midpoints)
+    for (let y = 1; y < pH-1; y++) {
+      for (let x = 1; x < pW-1; x++) {
+        if (thinned[y*pW + x] && !visited[y*pW + x]) {
+          const line = tracePolyline(x, y);
+          if (line.length >= Math.floor(detail * 3)) polylines.push(line);
+        }
+      }
+    }
+
+    // Convert polylines from photo-pixel coords to stage coords
+    const stageScale = dispW / pW; // pixels in display per pixel in processed image
+    const traces = polylines.map(line => {
+      return line.map(p => ({
+        x: offsetX + p.x * stageScale,
+        y: offsetY + p.y * stageScale,
+      }));
+    });
+
+    // Simplify each polyline and add as Trace elements
+    let added = 0;
+    let skipped = 0;
+    // Use a smaller simplification tolerance to keep traces faithful to edges
+    const simplifyTol = Math.max(0.5, detail * 0.4);
+    // Dedup: collect existing trace points for proximity check
+    // Only dedup against traces with the SAME brush — different brush types should layer
+    const currentBrush = state.brush === 'erase' ? 'solid' : state.brush;
+    const existingTracePoints = state.traceDedup
+      ? state.elements.traces
+          .filter(t => t.brush === currentBrush)
+          .flatMap(t => t.points)
+      : [];
+    // Build a coarse spatial bin for fast lookup
+    const binSize = 30; // stage units
+    const bins = new Map();
+    if (state.traceDedup) {
+      for (const p of existingTracePoints) {
+        const key = `${Math.floor(p.x / binSize)},${Math.floor(p.y / binSize)}`;
+        if (!bins.has(key)) bins.set(key, []);
+        bins.get(key).push(p);
+      }
+    }
+    const isNearExisting = (point, threshold = 18) => {
+      const t2 = threshold * threshold;
+      const bx = Math.floor(point.x / binSize);
+      const by = Math.floor(point.y / binSize);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const key = `${bx+dx},${by+dy}`;
+          const list = bins.get(key);
+          if (!list) continue;
+          for (const ep of list) {
+            const ddx = point.x - ep.x, ddy = point.y - ep.y;
+            if (ddx*ddx + ddy*ddy < t2) return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    traces.forEach(line => {
+      const simplified = simplify(line, simplifyTol);
+      if (simplified.length < 2) return;
+      // Dedup: if more than 60% of the line's sample points are near existing traces, skip
+      if (state.traceDedup && existingTracePoints.length > 0) {
+        let near = 0;
+        const samples = Math.min(8, simplified.length);
+        for (let i = 0; i < samples; i++) {
+          const p = simplified[Math.floor(i * (simplified.length - 1) / Math.max(1, samples - 1))];
+          if (isNearExisting(p)) near++;
+        }
+        if (near / samples > 0.6) {
+          skipped++;
+          return;
+        }
+      }
+      addTraceFromGen(simplified);
+      added++;
+    });
+
+    console.log(`Generated ${added} trace elements (skipped ${skipped} as duplicates, raw: ${polylines.length}).`);
+    saveSnapshot();
+  };
+  img.src = state.photoUrl;
+}
+
+function addTraceFromGen(points) {
+  // Add directly without saving snapshot for each — caller will save once at end
+  const el = {
+    id: nextId++,
+    kind: 'trace',
+    layer: 'traces',
+    points,
+    stroke: state.stroke,
+    brush: state.brush === 'erase' ? 'solid' : state.brush,
+  };
+  state.elements.traces.push(el);
+  renderElement(el);
+}
+
+// Label box wiring
+const labelBoxCheck = document.getElementById('label-box');
+const labelBoxOptions = document.getElementById('label-box-options');
+const labelBoxGrid = document.getElementById('label-box-grid');
+
+// Label style and size
+document.querySelectorAll('#label-style-grid .tool').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.labelStyle = btn.dataset.style;
+    document.querySelectorAll('#label-style-grid .tool').forEach(b => b.classList.toggle('active', b === btn));
+  });
+});
+document.querySelectorAll('#label-size-grid .tool').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.labelSize = btn.dataset.size;
+    document.querySelectorAll('#label-size-grid .tool').forEach(b => b.classList.toggle('active', b === btn));
+  });
+});
+
+labelBoxCheck.addEventListener('change', () => {
+  state.labelBox = labelBoxCheck.checked;
+  labelBoxOptions.style.display = state.labelBox ? 'block' : 'none';
+});
+
+// Render label box color swatches (same palette as washes)
+function renderLabelBoxColors() {
+  labelBoxGrid.innerHTML = '';
+  washColors.forEach(c => {
+    const sw = document.createElement('div');
+    sw.className = 'color-swatch' + (state.labelBoxColor === c ? ' active' : '');
+    sw.style.background = c;
+    sw.title = c;
+    sw.addEventListener('click', () => {
+      state.labelBoxColor = c;
+      renderLabelBoxColors();
+    });
+    labelBoxGrid.appendChild(sw);
+  });
+}
+renderLabelBoxColors();
+
+const labelBoxOp = document.getElementById('label-box-opacity');
+labelBoxOp.addEventListener('input', () => {
+  state.labelBoxOpacity = parseInt(labelBoxOp.value) / 100;
+  document.getElementById('label-box-op-val').textContent = labelBoxOp.value + '%';
+});
+
+document.getElementById('generate-trace').addEventListener('click', generateTraceFromPhoto);
+
+// Ink color palette
+const inkColors = [
+  '#15140f', // black ink
+  '#3a3a3a', // graphite
+  '#7a3a1a', // sepia
+  '#a04030', // pencil red
+  '#2a3a5a', // ink blue
+  '#1a4a3a', // forest ink
+  '#5a4a3a', // umber
+  '#8a5a8a', // mulberry
+  '#6e6862', // light graphite
+  '#a8a040', // ochre
+  '#0a0a0a', // pure black
+  '#c45a4a', // bright red
+];
+
+function renderInkColors() {
+  const grid = document.getElementById('ink-grid');
+  grid.innerHTML = '';
+  inkColors.forEach(c => {
+    const sw = document.createElement('div');
+    sw.className = 'color-swatch' + (state.inkColor === c ? ' active' : '');
+    sw.style.background = c;
+    sw.title = c;
+    sw.addEventListener('click', () => {
+      state.inkColor = c;
+      renderInkColors();
+    });
+    grid.appendChild(sw);
+  });
+}
+renderInkColors();
+
+// Region fill controls
+const regionFillCheck = document.getElementById('region-fill-on');
+const regionFillOptions = document.getElementById('region-fill-options');
+const regionFillGrid = document.getElementById('region-fill-grid');
+const regionFillOpSlider = document.getElementById('region-fill-opacity');
+
+regionFillCheck.addEventListener('change', () => {
+  if (regionFillCheck.checked) {
+    state.fill = state.fill || '#dd8a30';
+    regionFillOptions.style.display = 'block';
+    renderRegionFillColors();
+  } else {
+    state.fill = null;
+    regionFillOptions.style.display = 'none';
+  }
+});
+
+function renderRegionFillColors() {
+  const fillColors = [
+    '#dd8a30', '#c4521a', '#a04030', '#8b3a8a', '#5a4a8a', '#2a5a8a',
+    '#3a7a3a', '#5a7a3a', '#7a6a3a', '#5a4a3a', '#3a3a3a', '#15140f',
+    '#c45a4a', '#e8d4d0', '#dee5dc', '#d4dde2',
+  ];
+  regionFillGrid.innerHTML = '';
+  fillColors.forEach(c => {
+    const sw = document.createElement('div');
+    sw.className = 'color-swatch' + (state.fill === c ? ' active' : '');
+    sw.style.background = c;
+    sw.title = c;
+    sw.addEventListener('click', () => {
+      state.fill = c;
+      renderRegionFillColors();
+    });
+    regionFillGrid.appendChild(sw);
+  });
+}
+renderRegionFillColors();
+
+regionFillOpSlider.addEventListener('input', () => {
+  state.fillOpacity = parseInt(regionFillOpSlider.value) / 100;
+  document.getElementById('region-fill-op-val').textContent = regionFillOpSlider.value + '%';
+});
+
+// Outline style + width
+document.querySelectorAll('#outline-style-grid .tool').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.outlineStyle = btn.dataset.style;
+    document.querySelectorAll('#outline-style-grid .tool').forEach(b => b.classList.toggle('active', b === btn));
+  });
+});
+const outlineWidthSlider = document.getElementById('outline-width');
+outlineWidthSlider.addEventListener('input', () => {
+  state.outlineWidth = parseFloat(outlineWidthSlider.value);
+  document.getElementById('outline-width-val').textContent = state.outlineWidth.toFixed(1);
+});
+
+// Legend background controls
+function renderLegendBgColors() {
+  const grid = document.getElementById('legend-bg-grid');
+  if (!grid) return;
+  // Use a subset of paper + ink colors as legend bg options
+  const bgColors = [
+    '#f4ecd6', '#ede4c4', '#e8d8b0', '#dee5dc', '#d4dde2', '#e8d4d0',
+    '#1a1a14', '#2a2520',
+  ];
+  grid.innerHTML = '';
+  bgColors.forEach(c => {
+    const sw = document.createElement('div');
+    sw.className = 'color-swatch' + (state.legendBgColor === c ? ' active' : '');
+    sw.style.background = c;
+    sw.style.width = '16px';
+    sw.style.height = '16px';
+    sw.title = c;
+    sw.addEventListener('click', () => {
+      state.legendBgColor = c;
+      renderLegendBgColors();
+      renderLegendOnCanvas();
+    });
+    grid.appendChild(sw);
+  });
+}
+renderLegendBgColors();
+
+const legendBgOp = document.getElementById('legend-bg-opacity');
+if (legendBgOp) {
+  legendBgOp.addEventListener('input', () => {
+    state.legendBgOpacity = parseInt(legendBgOp.value) / 100;
+    document.getElementById('legend-bg-op-val').textContent = legendBgOp.value + '%';
+    renderLegendOnCanvas();
+  });
+}
+
+// Canvas size picker
+function resizeCanvas(newW, newH) {
+  STAGE_W = newW;
+  STAGE_H = newH;
+  stageEl.style.width = STAGE_W + 'px';
+  stageEl.style.height = STAGE_H + 'px';
+  svgEl.setAttribute('viewBox', `0 0 ${STAGE_W} ${STAGE_H}`);
+  if (state.legendPos.y > STAGE_H - 60) {
+    state.legendPos.y = Math.max(60, STAGE_H - 280);
+  }
+  if (state.legendPos.x > STAGE_W - 100) {
+    state.legendPos.x = 32;
+  }
+  renderLegendOnCanvas();
+}
+
+function highlightCanvasSize() {
+  document.querySelectorAll('#canvas-size-grid .tool').forEach(b => {
+    const cw = parseInt(b.dataset.cw);
+    const ch = parseInt(b.dataset.ch);
+    b.classList.toggle('active', cw === STAGE_W && ch === STAGE_H);
+  });
+}
+
+document.querySelectorAll('#canvas-size-grid .tool').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const cw = parseInt(btn.dataset.cw);
+    const ch = parseInt(btn.dataset.ch);
+    resizeCanvas(cw, ch);
+    highlightCanvasSize();
+  });
+});
+highlightCanvasSize();
+
+// Paper color palette
+const paperColors = [
+  '#f4ecd6', // default cream
+  '#ede4c4', // warmer cream
+  '#f8f4e6', // pale ivory
+  '#fdfaf2', // near-white
+  '#e8d8b0', // tan
+  '#d4c8a8', // dust
+  '#dee5dc', // pale sage
+  '#d4dde2', // pale slate
+  '#e8d4d0', // dusty rose
+  '#1a1a14', // near-black
+  '#2a2520', // dark umber
+  '#3a3a3a', // graphite
+];
+
+function renderPaperColors() {
+  const grid = document.getElementById('paper-grid');
+  grid.innerHTML = '';
+  paperColors.forEach(c => {
+    const sw = document.createElement('div');
+    sw.className = 'color-swatch' + (state.paperColor === c ? ' active' : '');
+    sw.style.background = c;
+    sw.title = c;
+    sw.addEventListener('click', () => {
+      state.paperColor = c;
+      stageEl.style.background = c;
+      renderPaperColors();
+    });
+    grid.appendChild(sw);
+  });
+}
+renderPaperColors();
+
+// Edge band selector
+document.querySelectorAll('#edge-band-grid .tool').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.edgeBand = btn.dataset.band;
+    document.querySelectorAll('#edge-band-grid .tool').forEach(b => b.classList.toggle('active', b === btn));
+  });
+});
+
+// Dedup toggle
+document.getElementById('trace-dedup').addEventListener('change', (e) => {
+  state.traceDedup = e.target.checked;
+});
+
+// ============================================================================
+// FIND REGIONS — color/tone segmentation that produces polygon shapes
+// ============================================================================
+function findRegionsFromPhoto() {
+  if (!state.photoUrl) {
+    alert('Load a photo first.');
+    return;
+  }
+
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    const ratio = Math.min(STAGE_W / img.width, STAGE_H / img.height);
+    const dispW = img.width * ratio;
+    const dispH = img.height * ratio;
+    const offsetX = (STAGE_W - dispW) / 2;
+    const offsetY = (STAGE_H - dispH) / 2;
+
+    // Process at moderate resolution
+    const MAX_DIM = 240;
+    const procScale = Math.min(1, MAX_DIM / Math.max(img.width, img.height));
+    const pW = Math.floor(img.width * procScale);
+    const pH = Math.floor(img.height * procScale);
+
+    const tmp = document.createElement('canvas');
+    tmp.width = pW; tmp.height = pH;
+    const tctx = tmp.getContext('2d');
+    tctx.drawImage(img, 0, 0, pW, pH);
+
+    let imgData;
+    try { imgData = tctx.getImageData(0, 0, pW, pH); }
+    catch (err) { alert('Could not read image pixels.'); return; }
+    const data = imgData.data;
+    const N = pW * pH;
+
+    // K-means on color (small k for distinct regions)
+    const K = 6;
+    // Initialize centroids with k-means++, seeded from a random pixel each run
+    // so re-running produces a different (but valid) clustering
+    const centroids = [];
+    const seedIdx = Math.floor(Math.random() * N);
+    centroids.push([data[seedIdx*4], data[seedIdx*4+1], data[seedIdx*4+2]]);
+    for (let k = 1; k < K; k++) {
+      // Sample a portion of the image rather than checking all pixels (faster, more random)
+      let bestDist = -1;
+      let bestIdx = 0;
+      const samples = 600;
+      for (let s = 0; s < samples; s++) {
+        const i = Math.floor(Math.random() * N);
+        const r = data[i*4], g = data[i*4+1], b = data[i*4+2];
+        let minD = Infinity;
+        for (const c of centroids) {
+          const d = (r-c[0])**2 + (g-c[1])**2 + (b-c[2])**2;
+          if (d < minD) minD = d;
+        }
+        if (minD > bestDist) { bestDist = minD; bestIdx = i; }
+      }
+      centroids.push([data[bestIdx*4], data[bestIdx*4+1], data[bestIdx*4+2]]);
+    }
+
+    // K-means iterations
+    const labels = new Uint8Array(N);
+    for (let iter = 0; iter < 8; iter++) {
+      // Assign
+      for (let i = 0; i < N; i++) {
+        const r = data[i*4], g = data[i*4+1], b = data[i*4+2];
+        let minD = Infinity, best = 0;
+        for (let k = 0; k < K; k++) {
+          const c = centroids[k];
+          const d = (r-c[0])**2 + (g-c[1])**2 + (b-c[2])**2;
+          if (d < minD) { minD = d; best = k; }
+        }
+        labels[i] = best;
+      }
+      // Update centroids
+      const sums = Array.from({length: K}, () => [0, 0, 0, 0]);
+      for (let i = 0; i < N; i++) {
+        const k = labels[i];
+        sums[k][0] += data[i*4];
+        sums[k][1] += data[i*4+1];
+        sums[k][2] += data[i*4+2];
+        sums[k][3]++;
+      }
+      for (let k = 0; k < K; k++) {
+        if (sums[k][3] > 0) {
+          centroids[k] = [sums[k][0]/sums[k][3], sums[k][1]/sums[k][3], sums[k][2]/sums[k][3]];
+        }
+      }
+    }
+
+    // Connected component labeling per cluster
+    const visited = new Uint8Array(N);
+    const components = [];
+    const minSize = Math.max(40, Math.floor(N * 0.005)); // at least 0.5% of image
+
+    for (let y = 0; y < pH; y++) {
+      for (let x = 0; x < pW; x++) {
+        const i = y*pW + x;
+        if (visited[i]) continue;
+        const cluster = labels[i];
+        // BFS
+        const stack = [i];
+        const points = [];
+        visited[i] = 1;
+        while (stack.length > 0) {
+          const idx = stack.pop();
+          const cx = idx % pW, cy = Math.floor(idx / pW);
+          points.push([cx, cy]);
+          // 4-neighbors
+          const neighs = [[cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]];
+          for (const [nx, ny] of neighs) {
+            if (nx<0||nx>=pW||ny<0||ny>=pH) continue;
+            const ni = ny*pW + nx;
+            if (visited[ni] || labels[ni] !== cluster) continue;
+            visited[ni] = 1;
+            stack.push(ni);
+          }
+        }
+        if (points.length >= minSize) {
+          components.push({ cluster, points, color: centroids[cluster] });
+        }
+      }
+    }
+
+    // For each component, find its boundary contour using moore-neighbor tracing
+    const stageScale = dispW / pW;
+    let added = 0;
+
+    components.forEach(comp => {
+      // Build a quick lookup
+      const compMap = new Uint8Array(N);
+      for (const [x, y] of comp.points) {
+        compMap[y*pW + x] = 1;
+      }
+
+      // Find leftmost-topmost pixel as starting point
+      let start = comp.points[0];
+      for (const p of comp.points) {
+        if (p[1] < start[1] || (p[1] === start[1] && p[0] < start[0])) start = p;
+      }
+
+      // Moore boundary tracing
+      const boundary = traceBoundary(compMap, pW, pH, start[0], start[1]);
+      if (boundary.length < 8) return;
+
+      // Convert to stage coords and simplify
+      const stagePoints = boundary.map(([x, y]) => ({
+        x: offsetX + x * stageScale,
+        y: offsetY + y * stageScale,
+      }));
+      const simplified = simplify(stagePoints, 4);
+      if (simplified.length < 4) return;
+
+      // Add as a region with no fill (just outlined polygon, ready for the user to texture/wash)
+      addElement({
+        kind: 'region',
+        layer: 'regions',
+        points: simplified,
+        isPolygon: false, // smooth boundary
+        texture: null,
+        density: state.density,
+        wash: null,
+        washOpacity: state.washOpacity,
+        outline: '#15140f',
+        outlineWidth: 0.8,
+        outlineDash: '3 2',
+        closed: true,
+      }, { skipSnapshot: true });
+      added++;
+    });
+
+    console.log(`Found ${added} regions in photo (${components.length} components total).`);
+    saveSnapshot();
+    renderPanel();
+  };
+  img.src = state.photoUrl;
+}
+
+// Moore-Neighbor boundary tracing
+function traceBoundary(map, w, h, sx, sy) {
+  // 8-neighbor offsets in clockwise order starting from "left"
+  const dirs = [
+    [-1, 0], [-1, -1], [0, -1], [1, -1],
+    [1, 0], [1, 1], [0, 1], [-1, 1],
+  ];
+  const boundary = [[sx, sy]];
+  let cx = sx, cy = sy;
+  // Start direction: came from "left" (since sx is leftmost on its row)
+  let prevDir = 0;
+
+  const maxSteps = w * h;
+  for (let step = 0; step < maxSteps; step++) {
+    // Look for next boundary pixel starting from the direction after "back" from previous
+    let found = false;
+    for (let i = 0; i < 8; i++) {
+      const dirIdx = (prevDir + 6 + i) % 8; // start from the direction "behind" us, rotate clockwise
+      const [dx, dy] = dirs[dirIdx];
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+      if (map[ny*w + nx]) {
+        cx = nx; cy = ny;
+        prevDir = dirIdx;
+        boundary.push([cx, cy]);
+        found = true;
+        break;
+      }
+    }
+    if (!found) break;
+    if (cx === sx && cy === sy && boundary.length > 2) break;
+  }
+
+  return boundary;
+}
+
+document.getElementById('find-regions').addEventListener('click', findRegionsFromPhoto);
+
+// Stamp size and spacing
+const stampSizeSlider = document.getElementById('stamp-size');
+stampSizeSlider.addEventListener('input', () => {
+  state.stampSize = parseFloat(stampSizeSlider.value);
+  document.getElementById('stamp-size-val').textContent = state.stampSize.toFixed(1);
+});
+const stampSpacingSlider = document.getElementById('stamp-spacing');
+stampSpacingSlider.addEventListener('input', () => {
+  state.stampSpacing = parseFloat(stampSpacingSlider.value);
+  document.getElementById('stamp-spacing-val').textContent = state.stampSpacing.toFixed(1);
+});
+
+// Update slider value displays
+document.getElementById('trace-sensitivity').addEventListener('input', (e) => {
+  document.getElementById('trace-sens-val').textContent = e.target.value;
+});
+document.getElementById('trace-detail').addEventListener('input', (e) => {
+  document.getElementById('trace-detail-val').textContent = parseFloat(e.target.value).toFixed(1);
+});
+
+// ============================================================================
+// INIT
+// ============================================================================
+saveSnapshot();
+renderPanel();
+updateStatus();
+</script>
+</body>
+</html>
