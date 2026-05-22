@@ -118,6 +118,22 @@
     justify-content: center;
   }
   .layer-vis.visible::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+  .layer-lock {
+    width: 14px; height: 14px;
+    border: 1px solid var(--graphite);
+    background: var(--paper);
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    color: var(--graphite);
+  }
+  .layer-lock.locked { background: var(--ink); color: var(--paper); }
+  .layer-lock::after { content: "⌬"; font-size: 9px; line-height: 1; }
+  .layer-lock.locked::after { content: "●"; }
   .layer-name { flex: 1; font-size: 11px; color: var(--ink); }
   .layer-row.active .layer-name { font-weight: 500; }
   .layer-count { font-size: 9px; color: var(--graphite-light); font-style: italic; font-family: 'EB Garamond', serif; }
@@ -620,6 +636,26 @@
   </div>
 
   <div class="section">
+    <div class="section-title"><span>Region detection</span><small>find regions tuning</small></div>
+    <div class="slider-row">
+      <div class="slider-label"><span>Colour clusters</span><span id="region-k-val">8</span></div>
+      <input type="range" id="region-k" min="3" max="16" step="1" value="8">
+    </div>
+    <div class="slider-row">
+      <div class="slider-label"><span>Min region size</span><span id="region-minsize-val">0.3%</span></div>
+      <input type="range" id="region-minsize" min="0.05" max="2" step="0.05" value="0.3">
+    </div>
+    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft); margin-top: 8px;">
+      <input type="checkbox" id="region-perceptual" checked style="accent-color: var(--ink); cursor: pointer;">
+      <span>Perceptual colour (Lab)</span>
+    </label>
+    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft); margin-top: 4px;">
+      <input type="checkbox" id="region-merge" style="accent-color: var(--ink); cursor: pointer;">
+      <span>Merge same-colour shapes</span>
+    </label>
+  </div>
+
+  <div class="section">
     <div class="section-title"><span>Actions</span></div>
     <div class="actions">
       <button class="action-btn" id="load-photo">Load photo (optional)</button>
@@ -699,12 +735,18 @@ const state = {
   legendPos: { x: 32, y: STAGE_H - 280 },
   legendBgColor: '#f4ecd6',
   legendBgOpacity: 0.92,
+  // Region detection
+  regionK: 8,
+  regionMinSize: 0.3,
+  regionPerceptual: true,
+  regionMerge: false,
   // Region styling
   fill: null,            // null = no solid fill
   fillOpacity: 1,
   outlineStyle: 'solid', // none | solid | dashed | dotted
   outlineWidth: 1,
   activeLayer: 'traces',  // photo | traces | regions | annotations
+  lockedLayers: { photo: false, traces: false, regions: false, annotations: false },
   stroke: 1.5,
   tremor: 0.6,
   density: 1.0,
@@ -1066,17 +1108,21 @@ function renderPanel() {
     const isActive = state.activeLayer === key;
     const count = state.elements[key]?.length;
     const visible = isLayerVisible(key);
+    const locked = isLayerLocked(key);
 
     const row = document.createElement('div');
     row.className = 'layer-row' + (isActive ? ' active' : '');
     row.innerHTML = `
-      <div class="layer-vis ${visible ? 'visible' : ''}" data-key="${key}"></div>
+      <div class="layer-vis ${visible ? 'visible' : ''}" data-key="${key}" title="Show/hide"></div>
+      <div class="layer-lock ${locked ? 'locked' : ''}" data-key="${key}" title="Lock/unlock — locked layers can't be selected"></div>
       <div class="layer-name">${meta.name}</div>
       ${count !== undefined ? `<div class="layer-count">${count}</div>` : ''}
     `;
     row.addEventListener('click', (e) => {
       if (e.target.classList.contains('layer-vis')) {
         toggleLayerVisibility(key);
+      } else if (e.target.classList.contains('layer-lock')) {
+        toggleLayerLock(key);
       } else if (meta.editable) {
         setActiveLayer(key);
       }
@@ -1135,11 +1181,15 @@ function renderPanel() {
   // Labels
   renderToolGrid('labels-grid', labelTools, state.labelType, (id) => { state.labelType = id; renderPanel(); });
 
-  // Section visibility
+  // Section visibility — region, fill, and texture controls are visible in
+  // both Region and Fill modes since both use the same fill/wash/texture state
+  const showRegionControls = (state.mode === 'region' || state.mode === 'fill');
   document.getElementById('brush-section').style.display    = state.mode === 'draw' ? 'block' : 'none';
-  document.getElementById('region-section').style.display   = state.mode === 'region' ? 'block' : 'none';
-  document.getElementById('textures-section').style.display = state.mode === 'region' ? 'block' : 'none';
-  document.getElementById('washes-section').style.display   = state.mode === 'region' ? 'block' : 'none';
+  document.getElementById('region-section').style.display   = showRegionControls ? 'block' : 'none';
+  document.getElementById('textures-section').style.display = showRegionControls ? 'block' : 'none';
+  document.getElementById('washes-section').style.display   = showRegionControls ? 'block' : 'none';
+  document.getElementById('region-fill-section').style.display    = showRegionControls ? 'block' : 'none';
+  document.getElementById('region-outline-section').style.display = showRegionControls ? 'block' : 'none';
   document.getElementById('stamps-section').style.display   = state.mode === 'stamp' ? 'block' : 'none';
   document.getElementById('labels-section').style.display   = state.mode === 'label' ? 'block' : 'none';
 }
@@ -1631,16 +1681,17 @@ function onPointerDown(e) {
     return;
   }
 
-  // ---- Fill mode: click a region to apply fill, or click photo to flood-fill ----
+  // ---- Fill mode ----
+  // If the click hits an existing region or closed shape: apply the current fill/wash/
+  // texture/outline settings to it. Otherwise: rasterize the canvas and flood-fill
+  // outward from the click point.
   if (state.mode === 'fill') {
-    const region = findRegionAt(p);
-    if (region) {
-      applyFillToRegion(region);
+    const found = findShapeAt(p);
+    if (found) {
+      applyFillToShape(found);
       return;
     }
-    if (state.photoUrl) {
-      floodFillFromPhoto(p);
-    }
+    floodFillCanvas(p);
     return;
   }
 
@@ -1807,13 +1858,66 @@ function distSq(p1, p2) {
 }
 
 // ---- Fill mode helpers ----
-function findRegionAt(p) {
-  // Iterate top-to-bottom (last-drawn first) so the topmost region wins
-  for (let i = state.elements.regions.length - 1; i >= 0; i--) {
-    const el = state.elements.regions[i];
-    if (pointInPolygon(p, el.points)) return el;
+function findShapeAt(p) {
+  // Look for a fillable shape at point p — checks regions first, then closed-ish traces and arrows.
+  // Skips hidden or locked layers.
+
+  if (isLayerVisible('regions') && !isLayerLocked('regions')) {
+    for (let i = state.elements.regions.length - 1; i >= 0; i--) {
+      const el = state.elements.regions[i];
+      if (pointInPolygon(p, el.points)) return { el, kind: 'region' };
+    }
+  }
+  if (isLayerVisible('traces') && !isLayerLocked('traces')) {
+    for (let i = state.elements.traces.length - 1; i >= 0; i--) {
+      const el = state.elements.traces[i];
+      if (!el.points || el.points.length < 3) continue;
+      if (pointInPolygon(p, el.points)) {
+        return { el, kind: 'trace-shape' };
+      }
+    }
   }
   return null;
+}
+
+// Kept for callers using the old name
+function findRegionAt(p) {
+  const found = findShapeAt(p);
+  return found ? found.el : null;
+}
+
+function applyFillToShape(found) {
+  if (!found) return;
+
+  if (found.kind === 'region') {
+    // Apply directly
+    applyFillToRegion(found.el);
+    return;
+  }
+
+  // Trace-shape: convert to a region by creating a new region with the trace's points
+  const trace = found.el;
+  let outlineDash = null;
+  if (state.outlineStyle === 'dashed') outlineDash = `${state.outlineWidth * 4} ${state.outlineWidth * 3}`;
+  else if (state.outlineStyle === 'dotted') outlineDash = `${state.outlineWidth * 0.5} ${state.outlineWidth * 2.5}`;
+
+  addElement({
+    kind: 'region',
+    layer: 'regions',
+    points: trace.points.slice(),
+    isPolygon: trace.brush !== 'drift',
+    fill: state.fill,
+    fillOpacity: state.fillOpacity,
+    texture: state.texture,
+    density: state.density,
+    wash: state.wash !== '#f4ecd6' ? state.wash : null,
+    washOpacity: state.washOpacity,
+    outline: state.inkColor,
+    outlineWidth: state.outlineWidth,
+    outlineStyle: state.outlineStyle,
+    outlineDash,
+    closed: true,
+  });
 }
 
 function applyFillToRegion(region) {
@@ -1840,6 +1944,159 @@ function applyFillToRegion(region) {
   }
   renderElement(region);
   saveSnapshot();
+}
+
+// Flood-fill on the rasterized canvas — click anywhere, fill the visually enclosed area.
+// Rasterizes the current SVG (with photo embedded) to a canvas, samples the click point's
+// color, walks outward including all color-similar pixels, traces the boundary back to
+// vector points, and adds a new region with the current fill settings.
+function floodFillCanvas(clickPoint) {
+  // Build an SVG snapshot with photo embedded (we'll render this to a canvas)
+  let clone;
+  try {
+    clone = buildExportSVG({ noBackground: false, noFontImport: true });
+  } catch (err) {
+    console.error('Flood fill: snapshot failed', err);
+    return;
+  }
+  const xml = new XMLSerializer().serializeToString(clone);
+  const dataUrlSvg = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+
+  // Process at a resolution where pixel detail catches fine boundaries
+  const MAX_DIM = 800;
+  const procScale = Math.min(1, MAX_DIM / Math.max(STAGE_W, STAGE_H));
+  const pW = Math.floor(STAGE_W * procScale);
+  const pH = Math.floor(STAGE_H * procScale);
+
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = pW;
+    canvas.height = pH;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, pW, pH);
+
+    let imgData;
+    try {
+      imgData = ctx.getImageData(0, 0, pW, pH);
+    } catch (err) {
+      console.error('Flood fill: canvas tainted', err);
+      alert('Flood fill failed: canvas tainted by external content.');
+      return;
+    }
+    const data = imgData.data;
+    const N = pW * pH;
+
+    // Click coordinates in processed-image space
+    const px = Math.floor(clickPoint.x * procScale);
+    const py = Math.floor(clickPoint.y * procScale);
+    if (px < 0 || px >= pW || py < 0 || py >= pH) return;
+
+    // Sample target colour at the click point — average a 3x3 patch for stability
+    let tr = 0, tg = 0, tb = 0, ts = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = px + dx, ny = py + dy;
+        if (nx < 0 || nx >= pW || ny < 0 || ny >= pH) continue;
+        const i = (ny * pW + nx) * 4;
+        tr += data[i]; tg += data[i+1]; tb += data[i+2]; ts++;
+      }
+    }
+    tr /= ts; tg /= ts; tb /= ts;
+
+    // Flood-fill: walk outward including pixels within colour tolerance
+    const tolerance = 32;
+    const t2 = tolerance * tolerance;
+    const inRegion = new Uint8Array(N);
+    const visited = new Uint8Array(N);
+    const stack = [[px, py]];
+    visited[py * pW + px] = 1;
+    inRegion[py * pW + px] = 1;
+    let count = 0;
+    const maxCount = N; // safety
+
+    while (stack.length > 0 && count < maxCount) {
+      const [cx, cy] = stack.pop();
+      count++;
+      // 4-neighbors
+      const neighs = [[cx+1, cy], [cx-1, cy], [cx, cy+1], [cx, cy-1]];
+      for (const [nx, ny] of neighs) {
+        if (nx < 0 || nx >= pW || ny < 0 || ny >= pH) continue;
+        const ni = ny * pW + nx;
+        if (visited[ni]) continue;
+        visited[ni] = 1;
+        const i = ni * 4;
+        const dr = data[i] - tr, dg = data[i+1] - tg, db = data[i+2] - tb;
+        if (dr*dr + dg*dg + db*db < t2) {
+          inRegion[ni] = 1;
+          stack.push([nx, ny]);
+        }
+      }
+    }
+
+    // Check that we have enough pixels to be worth tracing
+    let pixelCount = 0;
+    for (let i = 0; i < N; i++) pixelCount += inRegion[i];
+    if (pixelCount < 30) {
+      console.log('[flood fill] too few pixels');
+      return;
+    }
+
+    // Trace boundary of the filled region
+    // Find leftmost-topmost pixel as start
+    let start = null;
+    outer: for (let y = 0; y < pH; y++) {
+      for (let x = 0; x < pW; x++) {
+        if (inRegion[y*pW + x]) { start = [x, y]; break outer; }
+      }
+    }
+    if (!start) return;
+
+    const boundary = traceBoundary(inRegion, pW, pH, start[0], start[1]);
+    if (boundary.length < 8) {
+      console.log('[flood fill] boundary too small');
+      return;
+    }
+
+    // Convert boundary from processed-image space to stage coords
+    const inv = 1 / procScale;
+    const stagePoints = boundary.map(([x, y]) => ({
+      x: x * inv,
+      y: y * inv,
+    }));
+
+    // Simplify the boundary — flood fill produces zig-zag pixel boundaries that
+    // we want smoothed for cleaner vector output
+    const simplified = simplify(stagePoints, 2.5);
+    if (simplified.length < 4) return;
+
+    // Compose outline dash from current settings
+    let outlineDash = null;
+    if (state.outlineStyle === 'dashed') outlineDash = `${state.outlineWidth * 4} ${state.outlineWidth * 3}`;
+    else if (state.outlineStyle === 'dotted') outlineDash = `${state.outlineWidth * 0.5} ${state.outlineWidth * 2.5}`;
+
+    addElement({
+      kind: 'region',
+      layer: 'regions',
+      points: simplified,
+      isPolygon: false, // smooth — boundary came from pixel trace
+      fill: state.fill,
+      fillOpacity: state.fillOpacity,
+      texture: state.texture,
+      density: state.density,
+      wash: state.wash !== '#f4ecd6' ? state.wash : null,
+      washOpacity: state.washOpacity,
+      outline: state.inkColor,
+      outlineWidth: state.outlineWidth,
+      outlineStyle: state.outlineStyle,
+      outlineDash,
+      closed: true,
+    });
+  };
+  img.onerror = (e) => {
+    console.error('Flood fill: image load failed', e);
+  };
+  img.src = dataUrlSvg;
 }
 
 // Flood-fill: click on the photo to extract a colour-similar region
@@ -2154,32 +2411,45 @@ function escapeHtml(s) {
 // ---- Element hit testing & drag helpers ----
 function findElementAt(p) {
   // Search annotations first (top), then traces, then regions (bottom)
-  // Use a generous hit radius
+  // Skip layers that are hidden or locked.
   const hitR2 = 18 * 18;
-  // Annotations: stamps (point) and labels (anchor or text bbox)
-  for (let i = state.elements.annotations.length - 1; i >= 0; i--) {
-    const el = state.elements.annotations[i];
-    if (el.kind === 'stamp') {
-      if (distSq(p, { x: el.x, y: el.y }) < hitR2 * (el.scale ?? 1) * (el.scale ?? 1)) return el;
-    } else if (el.kind === 'label') {
-      // Check anchor dot or text position
-      if (distSq(p, { x: el.x, y: el.y }) < hitR2) return el;
-      if (el.tx !== undefined && distSq(p, { x: el.tx, y: el.ty }) < hitR2 * 4) return el;
+
+  if (isLayerVisible('annotations') && !isLayerLocked('annotations')) {
+    for (let i = state.elements.annotations.length - 1; i >= 0; i--) {
+      const el = state.elements.annotations[i];
+      if (el.kind === 'stamp') {
+        if (distSq(p, { x: el.x, y: el.y }) < hitR2 * (el.scale ?? 1) * (el.scale ?? 1)) return el;
+      } else if (el.kind === 'label') {
+        if (distSq(p, { x: el.x, y: el.y }) < hitR2) return el;
+        if (el.tx !== undefined && distSq(p, { x: el.tx, y: el.ty }) < hitR2 * 4) return el;
+      }
     }
   }
-  // Traces: check each polyline's points
-  for (let i = state.elements.traces.length - 1; i >= 0; i--) {
-    const el = state.elements.traces[i];
-    for (const pt of el.points) {
-      if (distSq(p, pt) < hitR2) return el;
+  if (isLayerVisible('traces') && !isLayerLocked('traces')) {
+    for (let i = state.elements.traces.length - 1; i >= 0; i--) {
+      const el = state.elements.traces[i];
+      for (const pt of el.points) {
+        if (distSq(p, pt) < hitR2) return el;
+      }
     }
   }
-  // Regions: check if point is inside polygon (or near outline)
-  for (let i = state.elements.regions.length - 1; i >= 0; i--) {
-    const el = state.elements.regions[i];
-    if (pointInPolygon(p, el.points)) return el;
+  if (isLayerVisible('regions') && !isLayerLocked('regions')) {
+    for (let i = state.elements.regions.length - 1; i >= 0; i--) {
+      const el = state.elements.regions[i];
+      if (pointInPolygon(p, el.points)) return el;
+    }
   }
   return null;
+}
+
+function isLayerLocked(key) {
+  return !!(state.lockedLayers && state.lockedLayers[key]);
+}
+
+function toggleLayerLock(key) {
+  if (!state.lockedLayers) state.lockedLayers = {};
+  state.lockedLayers[key] = !state.lockedLayers[key];
+  renderPanel();
 }
 
 function pointInPolygon(p, points) {
@@ -2682,6 +2952,27 @@ function buildExportSVG(opts = {}) {
   clone.setAttribute('width', STAGE_W);
   clone.setAttribute('height', STAGE_H);
 
+  // Belt-and-suspenders: rebuild texture patterns directly from element data
+  // so the export SVG always has them, even if the cloned defs got mangled.
+  const cloneDefs = clone.querySelector('defs') || (() => {
+    const d = document.createElementNS(SVG_NS, 'defs');
+    clone.insertBefore(d, clone.firstChild);
+    return d;
+  })();
+  // Walk all regions and ensure their pattern is in cloneDefs
+  state.elements.regions.forEach(r => {
+    if (!r.texture || !textures[r.texture]) return;
+    const patternId = `tex-${r.id}-${r.texture}`;
+    if (cloneDefs.querySelector(`#${patternId}`)) return; // already there
+    const patternSvg = textures[r.texture].pattern(patternId, r.density || 1);
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(`<svg xmlns="${SVG_NS}">${patternSvg}</svg>`, 'image/svg+xml');
+    const patternEl = doc.documentElement.firstElementChild;
+    if (patternEl) {
+      cloneDefs.appendChild(clone.ownerDocument.importNode(patternEl, true));
+    }
+  });
+
   if (!opts.noBackground) {
     // Add paper background as the first child of the SVG
     const bg = document.createElementNS(SVG_NS, 'rect');
@@ -2758,7 +3049,37 @@ function buildExportSVG(opts = {}) {
 function exportSVG() {
   try {
     const clone = buildExportSVG();
+
+    // DIAGNOSTIC: log info about patterns in the cloned SVG
+    const cloneDefs = clone.querySelector('defs');
+    const patterns = cloneDefs ? cloneDefs.querySelectorAll('pattern') : [];
+    const patternIds = Array.from(patterns).map(p => p.id);
+    console.log('[SVG export] Patterns in defs:', patternIds.length, patternIds);
+
+    const allPaths = clone.querySelectorAll('path');
+    const fillRefs = [];
+    allPaths.forEach(p => {
+      const fill = p.getAttribute('fill');
+      if (fill && fill.startsWith('url(')) fillRefs.push(fill);
+    });
+    console.log('[SVG export] Paths with url() fills:', fillRefs.length, fillRefs);
+
+    // Cross-check: are all referenced patterns present?
+    fillRefs.forEach(ref => {
+      const id = ref.match(/url\(#([^)]+)\)/)?.[1];
+      const found = id && cloneDefs && cloneDefs.querySelector(`#${id}`);
+      console.log(`[SVG export] Reference ${ref} → ${found ? 'FOUND in defs' : 'MISSING from defs'}`);
+    });
+
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+
+    // Log the first 3000 chars so we can see what's actually being serialized
+    console.log('[SVG export] First 3000 chars of output:\n', xml.substring(0, 3000));
+
+    // Also log whether the serialized XML contains 'pattern'
+    const patternMatches = xml.match(/<pattern/g);
+    console.log('[SVG export] <pattern> tags in serialized XML:', patternMatches ? patternMatches.length : 0);
+
     const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
